@@ -1,0 +1,44 @@
+@import "tailwindcss";
+
+/*
+ * ural design tokens (PLAN.md section 6). Dark theme only.
+ * Use them as Tailwind classes: bg-canvas, bg-surface, bg-raised,
+ * border-line, border-line-strong, text-fg, text-muted, border-danger.
+ */
+@theme {
+  --color-canvas: #0f0f0f;
+  --color-surface: #1f1f1f;
+  --color-raised: #272727;
+  --color-line: #272727;
+  --color-line-strong: #303030;
+  --color-fg: #f1f1f1;
+  --color-muted: #aaaaaa;
+  --color-danger: #ff4d4f;
+}
+
+@theme inline {
+  --font-sans:
+    var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
+    sans-serif;
+}
+
+:root {
+  color-scheme: dark;
+}
+
+html {
+  background: var(--color-canvas);
+}
+
+body {
+  background: var(--color-canvas);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  font-size: 15px;
+  line-height: 1.5;
+}
+
+:focus-visible {
+  outline: 2px solid var(--color-fg);
+  outline-offset: 2px;
+}
