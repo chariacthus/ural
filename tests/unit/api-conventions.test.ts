@@ -20,8 +20,12 @@ vi.mock("next/server", async (importOriginal) => ({
   connection: async () => {},
 }));
 
-/** The only route that someone who is not signed in may use. */
-const PUBLIC = ["POST /api/enter"];
+/**
+ * The only routes that someone who is not signed in may use: entering, and
+ * the first-time setup check, which answers only until an admin exists and
+ * never shows a value (tests/unit/setup.test.ts holds it to that).
+ */
+const PUBLIC = ["POST /api/enter", "GET /api/setup"];
 
 /** The only routes that are not for every signed-in person: the admin's. */
 const ADMIN_ONLY = /^\/api\/admin\//;
@@ -133,9 +137,10 @@ describe("every route that changes something checks the Origin header (PLAN.md 7
   });
 });
 
-describe("every route except entry is closed to someone who is not signed in", () => {
-  test("entry is the only public route", () => {
+describe("every route except entry and the setup check is closed to someone who is not signed in", () => {
+  test("entry and the setup check are the only public routes", () => {
     for (const name of PUBLIC) expect(all.map((endpoint) => endpoint.name)).toContain(name);
+    expect(PUBLIC).toHaveLength(2);
   });
 
   test.each(guarded)("$name answers an empty 401 without a session", async (endpoint) => {
