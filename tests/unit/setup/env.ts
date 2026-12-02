@@ -1,9 +1,23 @@
-import { TEST_DATABASE_URL } from "./urls";
+import { afterAll } from "vitest";
+import { closeTestDb } from "../helpers/db";
+import { TEST_PEPPER, testDatabaseUrl } from "./test-env";
 
-// Throwaway values for tests only. None of these is a real secret.
-process.env.DATABASE_URL = TEST_DATABASE_URL;
+/*
+ * Runs before every test file. The code under test reads its settings from
+ * the environment at the moment it needs them (lib/env.ts), so setting them
+ * here is enough.
+ *
+ * Whatever the developer's shell or .env.local holds is replaced or removed:
+ * a test run must never reach a real database or use a real key.
+ */
+process.env.DATABASE_URL = testDatabaseUrl();
+// The test database is plain Postgres, whatever its host name looks like.
 process.env.DATABASE_DRIVER = "pg";
-process.env.SESSION_PEPPER = "test-pepper-test-pepper-test-pepper-0123456789";
-process.env.OWNER_KEY = "test-owner-key";
-process.env.OPENROUTER_API_KEY = "test-openrouter-key";
-process.env.TAVILY_API_KEY = "test-tavily-key";
+process.env.SESSION_PEPPER = TEST_PEPPER;
+
+// Tests that need one of these set it themselves with vi.stubEnv.
+delete process.env.OWNER_KEY;
+delete process.env.OPENROUTER_API_KEY;
+delete process.env.TAVILY_API_KEY;
+
+afterAll(closeTestDb);
