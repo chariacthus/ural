@@ -1,78 +1,80 @@
-import type { Frame, RidgeLine } from "./ridges";
+import { buildRelief } from "./relief";
+import {
+  canvasOf,
+  COS,
+  grainTile,
+  LEAN_DEGREES,
+  paintBeamMask,
+  paintBloom,
+  paintDust,
+  paintHaze,
+  SIN,
+  TAN,
+} from "./textures";
+import { cutOnScreen, type HeroBox } from "./wordmark";
 
 /*
- * Everything in the picture except the wordmark and the sparks: the dawn
- * glow, the ridge layers, the mist between them, the grain, and the hairline
- * of light that is first the horizon and then the far ridgeline.
+ * The dark room: a blade of light, the haze and dust it shows, and the
+ * wordmark as a dark object whose edges catch it.
  *
- * For 60 frames a second on a mid-range phone, each ridge layer is painted
- * to a canvas once and afterwards only moved by the compositor (transform
- * and opacity). The one thing redrawn while it changes is the hairline: a
- * single thin polygon.
+ * Nothing here is redrawn while it plays. The room is a stack of pictures
+ * painted once (textures.ts, relief.ts). The light is a set of windows that
+ * slide across them: each window has a mask, the shape of the light, and
+ * holds a copy of the room that is moved the opposite way, so that the room
+ * stands still and only the light travels. All of it is transform and
+ * opacity: work for the compositor, none for layout or paint.
+ *
+ * Back to front:
+ *   the beam behind the letters   far haze, nearer haze, far dust
+ *   the flare                     (only at the end)
+ *   the letters' black faces      they hide the lit haze: a silhouette
+ *   the rim                       what stays visible once the blade has passed
+ *   the far edges, the near edges the bevel catching the blade
+ *   the beam in front             the faces' sheen, a veil of haze, nearer dust
+ *   grain
  */
 
-/** The wordmark's colour, #F1F1F1. */
-const LIGHT = "241,241,241";
-/** The cold, pale light of dawn, #F3EAD8 (PLAN.md section 7.3). */
-export const DAWN = "243,234,216";
+/** How large the wordmark is when the light comes up; the camera moves in until it is 1. */
+const PUSH_FROM = 0.92;
 
-/** How far the camera's push enlarges each layer: nearer layers move more, which gives depth. */
-const PUSH = [1.04, 1.06, 1.085, 1.12] as const;
-
-/** Each layer's colour at its ridge and lower down, where mist lightens it. Darker in front, lighter behind. */
-const TONES = [
-  ["#232427", "#2f3034"],
-  ["#17181a", "#212225"],
-  ["#0d0e0f", "#151617"],
-  ["#050506", "#0a0a0b"],
-] as const;
-
-/** Bands of mist: one in front of the far layer, one in front of the second. */
-const MISTS = 2;
-
-/** The thickness of the hairline of light, in CSS pixels. */
-export const HAIRLINE = 1.25;
-
-/** How bright the hairline is once dawn has reached it. The letters start out exactly this bright. */
-export const LIT = 0.95;
-
-export type Layer = {
-  /** Takes the camera's push. */
-  wrap: HTMLDivElement;
-  /** Takes the unfolding from the horizon. */
-  canvas: HTMLCanvasElement;
-  push: number;
-  /** Paints the mountains. Done once, while the screen is black. */
-  paint: () => void;
-};
-
-export type RimState = {
-  /** 0 to 1: how far the line has been drawn outward from the centre. */
-  reveal: number;
-  /** 0 to 1: how far the line has lifted from the flat horizon into the ridge. */
-  lift: number;
-  /** The line's brightness where dawn has not reached it. */
-  glow: number;
-  /** 0 to 1: how far dawn has spread along the ridge from the summit. */
+export type SceneState = {
+  /** Where the blade is: its x at the height of the wordmark's middle, in screen pixels. */
+  beam: number;
+  /** 0 to 1: how bright the beam is. */
   light: number;
-  /** 1 to 0: fades the line out. */
-  fade: number;
-  /** True once the letters have taken over the stretch between the first letter and the summit. */
-  cut: boolean;
+  /** 0 to 1: how much of the object stays visible behind the blade. */
+  rim: number;
+  /** 0 to 1: how far the camera has moved in. */
+  push: number;
+  /** Seconds the air has been drifting. */
+  air: number;
 };
-
-export type Rim = { state: RimState; draw: () => void };
 
 export type Scene = {
+  /** Everything of the room. Sits under the flat wordmark. */
   root: HTMLDivElement;
-  layers: Layer[];
-  rim: Rim;
-  /** The soft light around the horizon line as it draws. */
-  bloom: HTMLDivElement;
-  glow: HTMLDivElement | null;
-  mists: HTMLDivElement[];
-  /** Adds fine grain over the picture; it also hides banding in the dark tones. */
-  paintGrain: () => void;
+  /** The white the flare ends in. Sits over the flat wordmark. */
+  flood: HTMLDivElement;
+  /** The flare, growing from the cut of the "l". */
+  bloom: HTMLCanvasElement;
+  /** Every edge of the object lit at once, for the flare. */
+  lit: HTMLCanvasElement;
+  /** The glow the wordmark is left with. */
+  glow: HTMLCanvasElement;
+  grain: HTMLDivElement;
+  state: SceneState;
+  /** Where the blade starts, and where it is when it lines up with the cut of the "l". */
+  beamFrom: number;
+  beamAtCut: number;
+  /** Paints one picture; returns false when all are painted. Each call is a few milliseconds. */
+  paintNext: () => boolean;
+  /** Moves everything to where `state` says. */
+  apply: () => void;
+  /**
+   * Puts the room away. After the white only the grain, the glow and the
+   * flare are left, the flare now behind the middle of the wordmark.
+   */
+  strike: () => void;
 };
 
 function block(style: string): HTMLDivElement {
@@ -82,238 +84,341 @@ function block(style: string): HTMLDivElement {
   return element;
 }
 
-function makeCanvas(width: number, height: number, ratio: number, style: string): HTMLCanvasElement {
-  const canvas = document.createElement("canvas");
-  canvas.width = Math.max(1, Math.round(width * ratio));
-  canvas.height = Math.max(1, Math.round(height * ratio));
-  canvas.setAttribute("aria-hidden", "true");
-  canvas.style.cssText = `position:absolute;width:${width}px;height:${height}px;${style}`;
-  return canvas;
+function setMask(element: HTMLElement, image: string): void {
+  for (const prefix of ["-webkit-", ""]) {
+    element.style.setProperty(`${prefix}mask-image`, image);
+    element.style.setProperty(`${prefix}mask-size`, "100% 100%");
+    element.style.setProperty(`${prefix}mask-repeat`, "no-repeat");
+  }
 }
 
-function buildLayer(frame: Frame, ridge: RidgeLine, index: number, ratio: number): Layer & { top: number; overhang: number; wide: number } {
-  const { width, height, horizon } = frame;
-  const push = PUSH[index];
-  // Before the push the layer is shown smaller, so it must be larger than the
-  // screen to still cover it then.
-  const wide = Math.ceil(width * push) + 4;
-  const overhang = (wide - width) / 2;
-
-  let highest = Infinity;
-  for (let x = -overhang; x <= width + overhang; x += 2) highest = Math.min(highest, ridge(x));
-  const top = Math.floor(highest) - 6;
-  const tall = Math.ceil(horizon + (height - horizon) * push + 4 - top);
-
-  // Both the push and the unfolding happen around the horizon line.
-  const origin = `${wide / 2}px ${horizon - top}px`;
-  const wrap = block(
-    `position:absolute;left:${-overhang}px;top:${top}px;width:${wide}px;height:${tall}px;transform-origin:${origin};will-change:transform`,
+function masksWork(): boolean {
+  const probe = "linear-gradient(#000,#000)";
+  return (
+    typeof CSS !== "undefined" &&
+    (CSS.supports("mask-image", probe) || CSS.supports("-webkit-mask-image", probe))
   );
-  const canvas = makeCanvas(wide, tall, ratio, `left:0;top:0;transform-origin:${origin};will-change:transform`);
-  wrap.append(canvas);
-
-  const paint = () => {
-    const context = canvas.getContext("2d");
-    if (!context) return;
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    const [atRidge, inMist] = TONES[index];
-    // Lighter where mist gathers below the ridge, then down into black: the
-    // layer's lower edge must not show while it unfolds from the horizon.
-    const shade = context.createLinearGradient(0, 6, 0, tall);
-    shade.addColorStop(0, atRidge);
-    shade.addColorStop(0.3, inMist);
-    shade.addColorStop(1, "#000000");
-    context.fillStyle = shade;
-    context.beginPath();
-    context.moveTo(0, tall);
-    for (let x = 0; x <= wide; x += 2) context.lineTo(x, ridge(x - overhang) - top);
-    context.lineTo(wide, ridge(wide - overhang) - top);
-    context.lineTo(wide, tall);
-    context.closePath();
-    context.fill();
-  };
-
-  return { wrap, canvas, push, paint, top, overhang, wide };
 }
+
+/** A window of light: `world` inside it is moved against it, so what it holds stands still. */
+type Pane = {
+  window: HTMLDivElement;
+  world: HTMLDivElement;
+  /** Where in the window the blade's line is (at the height of the wordmark's middle). */
+  anchor: number;
+  /** How far ahead of the beam (or, negative, behind it) this window runs. */
+  offset: number;
+};
+
+/** A picture in the room that drifts and has its own share of the camera's move. */
+type Drifter = {
+  element: HTMLElement;
+  /** Its size when the light comes up and when the camera has arrived. Further away: nearer to 1. */
+  from: number;
+  to: number;
+  /** Pixels a second. */
+  driftX: number;
+  driftY: number;
+  /** How far the camera's sideways move shifts it. */
+  truck: number;
+};
 
 /**
- * The hairline. It lives inside the far layer so that it moves with the
- * camera and is hidden behind nearer mountains, as the ridge itself is.
+ * Builds the room. Throws if this browser cannot show it (no masks, no
+ * canvas): the intro then plays its plain version.
  */
-function buildRim(
-  frame: Frame,
-  ridge: RidgeLine,
-  layer: { top: number; overhang: number; wide: number },
-  cutFrom: number,
-  ratio: number,
-): Rim & { canvas: HTMLCanvasElement } {
-  const { width, horizon, peakX, peakY } = frame;
-  const pad = 8;
-  const top = Math.floor(peakY) - pad;
-  const tall = Math.ceil(horizon) + pad - top;
-  const canvas = makeCanvas(layer.wide, tall, ratio, `left:0;top:${top - layer.top}px;pointer-events:none`);
-  const context = canvas.getContext("2d");
+export function buildScene(width: number, height: number, ratio: number, box: HeroBox): Scene {
+  if (!masksWork()) throw new Error("no masks");
 
-  // The ridge as points two pixels apart, plus the two points where the
-  // letters take over, so the line can be cut exactly there.
-  const cutA = cutFrom + layer.overhang;
-  const cutB = peakX + layer.overhang;
-  const xs: number[] = [];
-  for (let x = 0; x <= layer.wide; x += 2) xs.push(x);
-  xs.push(cutA, cutB);
-  xs.sort((a, b) => a - b);
-  const heights = xs.map((x) => horizon - ridge(x - layer.overhang));
-  const indexA = xs.indexOf(cutA);
-  const indexB = xs.lastIndexOf(cutB);
+  const span = box.width;
+  const middleX = box.left + box.width / 2;
+  const middleY = box.top + box.height / 2;
+  // Positions are kept on whole device pixels, so that a window and the room
+  // inside it cancel exactly.
+  const device = window.devicePixelRatio || 1;
+  const snap = (value: number) => Math.round(value * device) / device;
 
-  const state: RimState = { reveal: 0, lift: 0, glow: 0.9, light: 0, fade: 1, cut: false };
-  const base = horizon - top;
-  const centre = layer.overhang + width / 2;
-  const tip = Math.max(60, width / 8);
-  const half = HAIRLINE / 2;
-  let drawn = "";
+  const root = block("position:absolute;inset:0;overflow:hidden;contain:strict");
+  const relief = buildRelief(box, ratio);
 
-  const draw = () => {
-    if (!context) return;
-    const now = `${state.reveal}|${state.lift}|${state.glow}|${state.light}|${state.fade}|${state.cut}`;
-    if (now === drawn) return;
-    drawn = now;
+  // ---- the beam: two sheared windows, one behind the letters and one in front
+  const lead = 0.02 * span;
+  const trail = 0.042 * span;
+  const skirt = 0.115 * span;
+  const up = 0.85 * span;
+  const down = 0.55 * span;
+  const source = 2.4 * span;
+  const above = Math.min(middleY + 8, 2.3 * up * COS);
+  const below = Math.min(height - middleY + 8, 2.3 * down * COS);
+  const beamTop = Math.round(middleY - above);
+  const beamTall = Math.ceil(above + below);
+  const pivot = middleY - beamTop;
+  const widest = 1 + below / COS / source;
+  const beamWide = Math.ceil((2 * 2.1 * skirt * widest) / COS);
 
-    context.setTransform(ratio, 0, 0, ratio, 0, 0);
-    context.clearRect(0, 0, layer.wide, tall);
-    if (state.reveal <= 0 || state.fade <= 0) return;
-
-    const paintAcross = context.createLinearGradient(0, 0, layer.wide, 0);
-    const stop = (x: number, alpha: number) =>
-      paintAcross.addColorStop(
-        Math.min(1, Math.max(0, x / layer.wide)),
-        `rgba(${LIGHT},${Math.max(0, alpha * state.fade).toFixed(3)})`,
-      );
-    if (state.reveal < 1) {
-      // Drawing outward from the centre, with ends that thin out into nothing.
-      const reach = state.reveal * (layer.wide / 2 + tip);
-      const strong = state.glow * Math.min(1, reach / tip);
-      stop(centre - reach, 0);
-      if (reach > tip) stop(centre - reach + tip, strong);
-      else stop(centre, strong);
-      if (reach > tip) stop(centre + reach - tip, strong);
-      stop(centre + reach, 0);
-    } else {
-      // Dawn spreads along the ridge from the summit. Once it has spread
-      // fully, the whole stretch that becomes letters is equally bright.
-      const spread = state.light * 1.15 * width;
-      const soft = 0.35 * width;
-      for (let index = 0; index <= 16; index++) {
-        const x = (layer.wide * index) / 16;
-        const reached = Math.min(1, Math.max(0, (spread - Math.abs(x - cutB)) / soft));
-        const eased = reached * reached * (3 - 2 * reached);
-        stop(x, state.glow + (LIT - state.glow) * eased);
-      }
-    }
-    context.fillStyle = paintAcross;
-
-    const y = (index: number) => base - heights[index] * state.lift;
-    const piece = (from: number, to: number) => {
-      context.moveTo(xs[from], y(from) - half);
-      for (let index = from + 1; index <= to; index++) context.lineTo(xs[index], y(index) - half);
-      for (let index = to; index >= from; index--) context.lineTo(xs[index], y(index) + half);
-      context.closePath();
-    };
-    context.beginPath();
-    if (state.cut) {
-      piece(0, indexA);
-      piece(indexB, xs.length - 1);
-    } else {
-      piece(0, xs.length - 1);
-    }
-    context.fill();
-  };
-
-  return { state, draw, canvas };
-}
-
-/**
- * Builds the picture. `full` is false for the reduced-motion version, which
- * only needs the horizon line. Nothing is painted yet: see `Layer.paint`.
- */
-export function buildScene(
-  frame: Frame,
-  ridges: RidgeLine[],
-  cutFrom: number,
-  ratio: number,
-  full: boolean,
-): Scene {
-  const { width, height, horizon, peakX, peakY } = frame;
-  const rise = horizon - peakY;
-  const root = block("position:absolute;inset:0;overflow:hidden");
-
-  // The bloom around the horizon line: a static soft gradient that is only stretched and faded.
-  const bloomTall = Math.max(60, height * 0.12);
-  const bloom = block(
-    `position:absolute;left:0;top:${horizon - bloomTall / 2}px;width:${width}px;height:${bloomTall}px;opacity:0;will-change:transform,opacity;` +
-      `background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(${LIGHT},0.13),rgba(${LIGHT},0.04) 45%,rgba(${LIGHT},0) 100%)`,
-  );
-
-  let glow: HTMLDivElement | null = null;
-  const mists: HTMLDivElement[] = [];
-  if (full) {
-    // Dawn: pale light behind the far ridge, strongest a little left of the summit.
-    const glowWide = width * 1.6;
-    const glowTall = rise * 1.7 + height * 0.16;
-    glow = block(
-      `position:absolute;left:${peakX - 0.1 * width - glowWide / 2}px;top:${peakY + 0.48 * rise - glowTall / 2}px;width:${glowWide}px;height:${glowTall}px;opacity:0;will-change:transform,opacity;` +
-        `background:radial-gradient(ellipse 50% 50% at 50% 50%,rgba(${DAWN},0.42),rgba(${DAWN},0.17) 40%,rgba(${DAWN},0.045) 72%,rgba(${DAWN},0) 100%)`,
+  const beamPane = (): Pane => {
+    const pane = block(
+      `position:absolute;left:0;top:${beamTop}px;width:${beamWide}px;height:${beamTall}px;overflow:hidden;opacity:0;` +
+        `transform-origin:0 ${pivot}px;will-change:transform,opacity`,
     );
-    root.append(glow);
-  }
-  root.append(bloom);
+    const world = block(
+      `position:absolute;left:0;top:0;width:${width}px;height:${beamTall}px;transform-origin:0 ${pivot}px;will-change:transform`,
+    );
+    pane.append(world);
+    return { window: pane, world, anchor: Math.round(beamWide / 2), offset: 0 };
+  };
+  const back = beamPane();
+  const front = beamPane();
 
-  const layers: Layer[] = [];
-  let rim: (Rim & { canvas: HTMLCanvasElement }) | null = null;
-  const count = full ? ridges.length : 1;
-  for (let index = 0; index < count; index++) {
-    const layer = buildLayer(frame, ridges[index], index, ratio);
-    if (index === 0) {
-      rim = buildRim(frame, ridges[0], layer, cutFrom, ratio);
-      layer.wrap.append(rim.canvas);
-    }
-    root.append(layer.wrap);
-    layers.push(layer);
-
-    if (full && index < MISTS) {
-      // A band of mist in front of this layer and behind the next: two wide,
-      // soft patches, wider than the screen so that it can drift.
-      const mistTall = Math.max(70, rise * 0.55);
-      const middle = [horizon - rise * 0.2, horizon + (height - horizon) * 0.12][index];
-      const strength = [0.16, 0.12][index];
-      const mist = block(
-        `position:absolute;left:${-0.2 * width}px;top:${middle - mistTall / 2}px;width:${1.4 * width}px;height:${mistTall}px;opacity:0;will-change:transform,opacity;` +
-          `background:radial-gradient(ellipse 34% 50% at ${28 + index * 9}% 50%,rgba(214,216,222,${strength}),rgba(214,216,222,0) 100%),` +
-          `radial-gradient(ellipse 30% 44% at ${74 - index * 11}% 56%,rgba(214,216,222,${strength * 0.8}),rgba(214,216,222,0) 100%)`,
-      );
-      root.append(mist);
-      mists.push(mist);
-    }
-  }
-
-  const grain = block("position:absolute;inset:0;opacity:0.5;pointer-events:none");
-  if (full) root.append(grain);
-  const paintGrain = () => {
-    const size = 128;
-    const tile = document.createElement("canvas");
-    tile.width = tile.height = size;
-    const context = tile.getContext("2d");
-    if (!context) return;
-    const pixels = context.createImageData(size, size);
-    for (let index = 0; index < pixels.data.length; index += 4) {
-      const value = Math.random() < 0.5 ? 255 : 0;
-      pixels.data[index] = pixels.data[index + 1] = pixels.data[index + 2] = value;
-      pixels.data[index + 3] = Math.random() * 14;
-    }
-    context.putImageData(pixels, 0, 0);
-    grain.style.backgroundImage = `url(${tile.toDataURL("image/png")})`;
+  const drifters: Drifter[] = [];
+  /** A picture in a beam window, covering the screen and a little more. */
+  const inBeam = (
+    pane: Pane,
+    pixelsWide: number,
+    pixelsTall: number,
+    overhang: number,
+    drift: Omit<Drifter, "element">,
+  ): HTMLCanvasElement => {
+    const canvas = canvasOf(pixelsWide, pixelsTall);
+    const wide = width * (1 + 2 * overhang);
+    const tall = beamTall * (1 + 2 * overhang);
+    canvas.style.cssText =
+      `position:absolute;left:${-width * overhang}px;top:${-beamTall * overhang}px;width:${wide}px;height:${tall}px;` +
+      `transform-origin:${middleX + width * overhang}px ${pivot + beamTall * overhang}px;will-change:transform`;
+    pane.world.append(canvas);
+    drifters.push({ element: canvas, ...drift });
+    return canvas;
+  };
+  const dustCanvas = (pane: Pane, sharp: boolean, overhang: number, drift: Omit<Drifter, "element">) => {
+    const scale = sharp ? ratio : 1;
+    return {
+      scale,
+      canvas: inBeam(
+        pane,
+        width * (1 + 2 * overhang) * scale,
+        beamTall * (1 + 2 * overhang) * scale,
+        overhang,
+        drift,
+      ),
+      middle: pivot + beamTall * overhang,
+    };
   };
 
-  if (!rim) throw new Error("no ridge to draw");
-  return { root, layers, rim, bloom, glow, mists, paintGrain };
+  const hazeFar = inBeam(back, 256, 160, 0.08, { from: 0.975, to: 1, driftX: 7, driftY: -2, truck: 5 });
+  const hazeNear = inBeam(back, 256, 160, 0.1, { from: 0.955, to: 1, driftX: -15, driftY: -5, truck: 9 });
+  const dustFar = dustCanvas(back, true, 0.08, { from: 0.95, to: 1, driftX: 5, driftY: -4, truck: 8 });
+
+  const sheen = relief.sheen;
+  const veil = inBeam(front, 192, 120, 0.12, { from: 0.9, to: 1.05, driftX: 34, driftY: -9, truck: 0.035 * span });
+  const dustMid = dustCanvas(front, true, 0.12, { from: 0.88, to: 1.05, driftX: 13, driftY: -9, truck: 0.03 * span });
+  const dustNear = dustCanvas(front, false, 0.2, { from: 0.8, to: 1.14, driftX: 28, driftY: -17, truck: 0.07 * span });
+
+  // ---- the wordmark: its black face, and three upright windows for its edges
+  const reliefLeft = box.left - relief.margin;
+  const reliefTop = box.top - relief.margin;
+  const inRelief = `left:${reliefLeft}px;transform-origin:${middleX - reliefLeft}px ${middleY - reliefTop}px;will-change:transform`;
+  relief.face.style.cssText += `;top:${reliefTop}px;${inRelief}`;
+  // The sheen lives in the front beam window, whose top is elsewhere.
+  sheen.style.cssText += `;top:${reliefTop - beamTop}px;${inRelief}`;
+  front.world.prepend(sheen);
+
+  /** An upright window as tall as the wordmark, with a slanted band of light as its mask. */
+  const edgePane = (picture: HTMLCanvasElement, wide: number, anchor: number, offset: number, mask: (reach: number) => string): Pane => {
+    const pane = block(
+      `position:absolute;left:0;top:${reliefTop}px;width:${wide}px;height:${relief.tall}px;overflow:hidden;opacity:0;will-change:transform,opacity`,
+    );
+    const world = block(
+      `position:absolute;left:0;top:0;width:${width}px;height:${relief.tall}px;transform-origin:${middleX}px ${middleY - reliefTop}px;will-change:transform`,
+    );
+    picture.style.cssText += `;top:0;left:${reliefLeft}px`;
+    world.append(picture);
+    pane.append(world);
+    // A CSS gradient at this angle runs across the blade; `reach` is its whole length.
+    setMask(pane, mask(wide * COS + relief.tall * SIN));
+    return { window: pane, world, anchor: Math.round(anchor), offset: Math.round(offset) };
+  };
+  /** A band of light, brightest in the middle, `sigma` wide. */
+  const band = (sigma: number) => (reach: number) => {
+    const stops: string[] = [];
+    for (let step = -6; step <= 6; step++) {
+      const across = (step / 6) * 3 * sigma;
+      const alpha = Math.abs(step) === 6 ? 0 : Math.exp((-across * across) / (2 * sigma * sigma));
+      stops.push(`rgba(0,0,0,${alpha.toFixed(3)}) ${(50 + (across / reach) * 100).toFixed(2)}%`);
+    }
+    return `linear-gradient(${90 + LEAN_DEGREES}deg,${stops.join(",")})`;
+  };
+  const bandWide = (sigma: number) => Math.ceil((2 * 3 * sigma) / COS + relief.tall * TAN) + 2;
+
+  const nearSigma = 0.06 * span;
+  const farSigma = 0.045 * span;
+  const near = edgePane(relief.near, bandWide(nearSigma), bandWide(nearSigma) / 2, 0.02 * span, band(nearSigma));
+  const far = edgePane(relief.far, bandWide(farSigma), bandWide(farSigma) / 2, -0.085 * span, band(farSigma));
+
+  // The rim follows the blade: everything behind a soft slanted edge.
+  const rimWide = Math.ceil(1.34 * span + relief.tall * TAN + 2 * relief.margin);
+  const rimEdge = Math.round(rimWide - (relief.tall * TAN) / 2 - 2);
+  const rimFade = 0.13 * span;
+  const rim = edgePane(relief.rim, rimWide, rimEdge, -0.09 * span, (reach) => {
+    const at = 50 + (((rimEdge - rimWide / 2) * COS) / reach) * 100;
+    const from = at - (rimFade / reach) * 100;
+    return `linear-gradient(${90 + LEAN_DEGREES}deg,#000 0%,#000 ${from.toFixed(2)}%,rgba(0,0,0,0) ${at.toFixed(2)}%)`;
+  });
+
+  // ---- the flare, the glow it leaves, the grain, the white
+  const cut = cutOnScreen(box);
+  const reach = 1.25 * Math.hypot(Math.max(cut.x, width - cut.x), Math.max(cut.y, height - cut.y));
+  const bloom = canvasOf(256, 256);
+  bloom.style.cssText = `position:absolute;left:${cut.x - reach}px;top:${cut.y - reach}px;width:${2 * reach}px;height:${2 * reach}px;opacity:0;will-change:transform,opacity`;
+
+  const lit = relief.lit;
+  lit.style.cssText += `;top:${reliefTop}px;${inRelief};opacity:0`;
+  const glow = relief.glow;
+  glow.style.cssText += `;left:${reliefLeft}px;top:${reliefTop}px;opacity:0;will-change:opacity`;
+
+  const grain = block(
+    `position:absolute;left:-64px;top:-64px;width:${width + 128}px;height:${height + 128}px;opacity:0;pointer-events:none;will-change:transform,opacity`,
+  );
+  const flood = block("position:absolute;inset:0;background:#fff;opacity:0;visibility:hidden;will-change:opacity");
+
+  root.append(back.window, bloom, relief.face, rim.window, far.window, near.window, lit, front.window, glow, grain);
+
+  // ---- painting, one picture at a time
+  const steps: (() => void)[] = [
+    () => {
+      const mask = canvasOf(224, 208);
+      paintBeamMask(mask, {
+        wide: beamWide,
+        tall: beamTall,
+        pivot,
+        lead,
+        trail,
+        skirt,
+        skirtGain: 0.26,
+        up,
+        down,
+        source,
+        ray: 0.02 * span,
+        fadeTop: above < middleY + 8,
+        fadeBottom: below < height - middleY + 8,
+      });
+      const image = `url(${mask.toDataURL("image/png")})`;
+      setMask(back.window, image);
+      setMask(front.window, image);
+    },
+    () => paintHaze(hazeFar, { seed: 11, across: 3.2, down: 2.2, warp: 1.6, thin: 0.36, thick: 0.72, body: 0.24, wisps: 0.12 }),
+    () => paintHaze(hazeNear, { seed: 23, across: 5.5, down: 2.6, warp: 2.6, thin: 0.46, thick: 0.74, body: 0, wisps: 0.14 }),
+    () => paintHaze(veil, { seed: 37, across: 3.6, down: 1.8, warp: 2.2, thin: 0.42, thick: 0.78, body: 0.012, wisps: 0.06 }),
+    () =>
+      paintDust(dustFar.canvas, dustFar.scale, {
+        seed: 5,
+        count: Math.round(50 + width / 14),
+        smallest: 0.5,
+        largest: 1.5,
+        faintest: 0.3,
+        brightest: 1,
+        blur: 0,
+        middle: dustFar.middle,
+        spread: 0.34 * span,
+      }),
+    () =>
+      paintDust(dustMid.canvas, dustMid.scale, {
+        seed: 9,
+        count: Math.round(14 + width / 60),
+        smallest: 1.2,
+        largest: 3.4,
+        faintest: 0.25,
+        brightest: 0.8,
+        blur: 0.7,
+        middle: dustMid.middle,
+        spread: 0.36 * span,
+      }),
+    () =>
+      paintDust(dustNear.canvas, dustNear.scale, {
+        seed: 14,
+        count: Math.round(6 + width / 200),
+        smallest: Math.max(6, 0.012 * span),
+        largest: Math.max(18, 0.04 * span),
+        faintest: 0.07,
+        brightest: 0.24,
+        blur: 1,
+        middle: dustNear.middle,
+        spread: 0.4 * span,
+      }),
+    () => paintBloom(bloom),
+    () => {
+      grain.style.backgroundImage = `url(${grainTile()})`;
+    },
+  ];
+  let painted = 0;
+  let reliefDone = false;
+  const paintNext = () => {
+    if (!reliefDone) {
+      reliefDone = !relief.paintNext();
+      return true;
+    }
+    if (painted < steps.length) steps[painted++]();
+    return painted < steps.length;
+  };
+
+  // ---- moving
+  const beamFrom = box.left - 0.26 * span;
+  // The near edges' band passes through the cut of the "l" when the beam is here.
+  const beamAtCut = cut.x - near.offset - (middleY - cut.y) * TAN;
+  const state: SceneState = { beam: beamFrom, light: 0, rim: 0, push: 0, air: 0 };
+  const truck = 0.014 * span;
+  const beamPanes = [back, front];
+  const edgePanes = [rim, far, near];
+  let struck = false;
+  let frame = 0;
+
+  const apply = () => {
+    if (struck) return;
+    const beam = snap(state.beam);
+    const push = state.push;
+    const scale = PUSH_FROM + (1 - PUSH_FROM) * push;
+    const aside = truck * (1 - push);
+
+    for (const pane of beamPanes) {
+      const x = beam + pane.offset - pane.anchor;
+      pane.window.style.transform = `translate3d(${x}px,0,0) skewX(${-LEAN_DEGREES}deg)`;
+      pane.world.style.transform = `translate3d(${-x}px,0,0) skewX(${LEAN_DEGREES}deg)`;
+    }
+    for (const pane of edgePanes) {
+      const x = beam + pane.offset - pane.anchor;
+      pane.window.style.transform = `translate3d(${x}px,0,0)`;
+      pane.world.style.transform = `translate3d(${aside - x}px,0,0) scale(${scale})`;
+    }
+    const logo = `translate3d(${aside}px,0,0) scale(${scale})`;
+    relief.face.style.transform = logo;
+    lit.style.transform = logo;
+    sheen.style.transform = logo;
+    for (const drifter of drifters) {
+      const size = drifter.from + (drifter.to - drifter.from) * push;
+      const x = drifter.driftX * state.air + drifter.truck * (1 - push);
+      drifter.element.style.transform = `translate3d(${x}px,${drifter.driftY * state.air}px,0) scale(${size})`;
+    }
+
+    const light = String(state.light);
+    back.window.style.opacity = light;
+    front.window.style.opacity = light;
+    near.window.style.opacity = light;
+    far.window.style.opacity = light;
+    rim.window.style.opacity = String(state.rim);
+
+    // The grain jumps to a new place a few times a second, as film does.
+    if (frame++ % 3 === 0) {
+      grain.style.transform = `translate3d(${Math.floor(Math.random() * 64)}px,${Math.floor(Math.random() * 64)}px,0)`;
+    }
+  };
+
+  const strike = () => {
+    struck = true;
+    for (const element of [back.window, front.window, rim.window, far.window, near.window, relief.face, lit]) {
+      element.remove();
+    }
+    bloom.style.left = `${middleX - reach}px`;
+    bloom.style.top = `${middleY - reach}px`;
+  };
+
+  return { root, flood, bloom, lit, glow, grain, state, beamFrom, beamAtCut, paintNext, apply, strike };
 }

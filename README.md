@@ -34,7 +34,7 @@ Still to be tried with real accounts:
 - The first deployment on Vercel with the Neon database.
 - The microphone: it needs a desktop Chrome that can recognise speech on the
   device, which the test browser cannot.
-- The intro's sound, heard by a person, and the intro on a real phone.
+- The intro on a real phone.
 
 Known behaviour: OpenRouter's counter of free messages runs a few minutes
 behind, so the number in the top bar can lag after a message.

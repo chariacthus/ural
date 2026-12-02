@@ -1,21 +1,19 @@
 import { gsap } from "gsap";
 import { Flip } from "gsap/Flip";
-import { MorphSVGPlugin } from "gsap/MorphSVGPlugin";
 import type { IntroHandle, IntroRequest } from "./index";
-import { buildRidges, type Frame } from "./ridges";
-import { buildScene, DAWN, HAIRLINE, LIT } from "./scene";
-import { SparkField } from "./sparks";
+import { buildScene, type Scene } from "./scene";
 import {
   AT,
   COVERED_AT,
+  DOT_SECONDS,
+  DOTS_FROM,
+  DOTS_TO,
+  LIGHT_UP_SECONDS,
   REDUCED,
-  SWEEP_AT,
-  SWEEP_SECONDS,
-  UNFOLD_SECONDS,
-  UNFOLD_STAGGER,
   WAIT_FOR_APP_SECONDS,
+  WHITE_HOLD_SECONDS,
 } from "./timing";
-import { buildHero, buildMorph, heroBox, showLetters, startOnScreen, summitOnScreen } from "./wordmark";
+import { buildHero, heroBox } from "./wordmark";
 
 /*
  * The intro itself (PLAN.md section 7.3). This file and what it imports are
@@ -24,15 +22,13 @@ import { buildHero, buildMorph, heroBox, showLetters, startOnScreen, summitOnScr
  *
  * It builds one full-screen overlay on document.body, plays a GSAP timeline
  * over it, and at the end removes every element and inline style it added.
- * Nothing here can stop the person getting in: any failure ends the intro.
+ * Nothing here can stop the person getting in: any failure ends the intro,
+ * or turns it into its plain version (the wordmark fades in, then the app).
  */
 
-gsap.registerPlugin(Flip, MorphSVGPlugin);
+gsap.registerPlugin(Flip);
 
-/** The wordmark's colour, #F1F1F1, for the dots that break into light. */
-const LIGHT = "241,241,241";
-
-/** At most this many dots are shown breaking apart, however long the key is. */
+/** At most this many dots are shown going out, however long the key is. */
 const MAX_DOTS = 40;
 
 type Styled = HTMLElement | SVGElement;
@@ -92,12 +88,7 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
   // A third pixel per point would be 2.25 times the work for no visible gain.
   const ratio = Math.min(window.devicePixelRatio || 1, 2);
 
-  const horizon = Math.round(height * 0.62);
-  const box = heroBox(width, height, horizon);
-  const summit = summitOnScreen(box);
-  const frame: Frame = { width, height, horizon, peakX: summit.x, peakY: summit.y };
-  const rise = horizon - summit.y;
-  const ridges = buildRidges(frame);
+  const box = heroBox(width, height);
 
   // ---- the overlay ----------------------------------------------------
   const overlay = document.createElement("div");
@@ -105,60 +96,42 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
   overlay.style.cssText =
     "position:fixed;inset:0;z-index:2147483000;overflow:hidden;touch-action:none;cursor:default;user-select:none;-webkit-user-select:none";
   const backdrop = block("position:absolute;inset:0;background:#000;opacity:0;will-change:opacity");
-  const scene = buildScene(frame, ridges, startOnScreen(box), ratio, !reduced);
   const hero = buildHero(box);
-  const rim = scene.rim.state;
 
-  let dots: SparkField | null = null;
-  if (!reduced && request.field && request.length > 0) {
-    const field = request.field;
-    const reach = 150;
-    const middle = field.top + field.height / 2;
-    dots = new SparkField(field.left - reach, middle - reach, field.width + 2 * reach, 2 * reach, ratio, LIGHT);
-    const shown = Math.min(request.length, MAX_DOTS);
-    const pitch = field.width / shown;
-    const radius = Math.min(3, Math.max(1.5, pitch * 0.3));
-    for (let index = 0; index < shown; index++) {
-      const x = field.left + pitch * (index + 0.5);
-      const outward = ((index + 0.5) / shown) * 2 - 1;
-      // The dot itself, drifting off slowly...
-      dots.add({
-        x,
-        y: middle,
-        vx: (Math.random() - 0.5) * 30 + outward * 18,
-        vy: -8 - Math.random() * 22,
-        radius,
-        life: 0.55 + Math.random() * 0.35,
-        delay: 0,
-        peak: 0.95,
-        shape: "fade",
-        keep: 0.25,
-      });
-      // ...and a smaller piece of it that flies further.
-      dots.add({
-        x,
-        y: middle,
-        vx: (Math.random() - 0.5) * 150 + outward * 40,
-        vy: (Math.random() - 0.6) * 130,
-        radius: radius * 0.5,
-        life: 0.6 + Math.random() * 0.5,
-        delay: Math.random() * 0.08,
-        peak: 0.8,
-        shape: "fade",
-        keep: 0.12,
-      });
+  // The room and its light. If this browser cannot show it, the plain
+  // version plays instead.
+  let scene: Scene | null = null;
+  if (!reduced) {
+    try {
+      scene = buildScene(width, height, ratio, box);
+    } catch {
+      scene = null;
     }
   }
 
-  // The motes at dawn stay near the far ridge. They are soft, so one canvas
-  // pixel per point is enough.
-  const motesTop = Math.max(0, summit.y - 0.3 * rise - 40);
-  const motes = reduced ? null : new SparkField(0, motesTop, width, horizon - motesTop, 1, DAWN);
+  // The dots of the key, drawn again exactly where they were typed.
+  const dots: HTMLDivElement[] = [];
+  if (scene && request.field && request.length > 0) {
+    const field = request.field;
+    const shown = Math.min(request.length, MAX_DOTS);
+    const pitch = field.width / shown;
+    const radius = Math.min(3, Math.max(1.5, pitch * 0.3));
+    const middle = field.top + field.height / 2;
+    for (let index = 0; index < shown; index++) {
+      const x = field.left + pitch * (index + 0.5);
+      dots.push(
+        block(
+          `position:absolute;left:${x - radius}px;top:${middle - radius}px;width:${2 * radius}px;height:${2 * radius}px;border-radius:50%;background:#f1f1f1;will-change:opacity`,
+        ),
+      );
+    }
+  }
 
-  overlay.append(backdrop, scene.root);
-  if (motes) overlay.append(motes.canvas);
+  overlay.append(backdrop);
+  if (scene) overlay.append(scene.root);
   overlay.append(hero.svg);
-  if (dots) overlay.append(dots.canvas);
+  if (scene) overlay.append(scene.flood);
+  overlay.append(...dots);
   document.body.append(overlay);
 
   // ---- the end ----------------------------------------------------------
@@ -176,11 +149,6 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
   };
 
   const animations = gsap.context(() => {});
-  const tick = (_time: number, elapsed: number) => {
-    const seconds = Math.min(0.1, elapsed / 1000);
-    dots?.step(seconds);
-    motes?.step(seconds);
-  };
   let poll: (() => void) | null = null;
   const onResize = () => {
     if (window.innerWidth !== width) finish();
@@ -191,7 +159,6 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
 
   undo.push(
     () => {
-      gsap.ticker.remove(tick);
       if (poll) gsap.ticker.remove(poll);
       animations.revert();
     },
@@ -220,7 +187,6 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
 
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", onKey, true);
-  gsap.ticker.add(tick);
 
   /**
    * Calls `then` with the app's wordmark as soon as it exists, or with null
@@ -244,34 +210,49 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
     gsap.to(overlay, { opacity: 0, duration: seconds, ease: "power1.inOut", onComplete: finish });
   };
 
-  // ---- reduced motion: the line draws, the wordmark fades in, then the app
-  if (reduced) {
-    showLetters(hero);
-    animations.add(() => {
-      gsap
-        .timeline({ onUpdate: scene.rim.draw })
-        .to(backdrop, { opacity: 1, duration: 0.25, ease: "power1.out" }, 0)
-        .call(cover, undefined, REDUCED.covered)
-        .to(rim, { reveal: 1, duration: REDUCED.lineSeconds, ease: "power2.out" }, REDUCED.line)
-        .fromTo(
-          hero.svg,
-          { autoAlpha: 0 },
-          { autoAlpha: 1, duration: REDUCED.wordmarkSeconds, ease: "power1.out" },
-          REDUCED.wordmark,
-        )
-        .call(
-          () => whenAppIsThere(WAIT_FOR_APP_SECONDS, () => fadeAway(REDUCED.end - REDUCED.app)),
-          undefined,
-          REDUCED.app,
-        );
-    });
+  // ---- the plain version: the wordmark fades in from black, then the app.
+  // It is what reduced motion gets, and what is left if the room cannot be shown.
+  const plain = () => {
+    gsap
+      .timeline()
+      .to(backdrop, { opacity: 1, duration: 0.25, ease: "power1.out" }, 0)
+      .call(cover, undefined, REDUCED.covered)
+      .fromTo(
+        hero.svg,
+        { autoAlpha: 0 },
+        { autoAlpha: 1, duration: REDUCED.wordmarkSeconds, ease: "power1.out" },
+        REDUCED.wordmark,
+      )
+      .call(
+        () => whenAppIsThere(WAIT_FOR_APP_SECONDS, () => fadeAway(REDUCED.end - REDUCED.app)),
+        undefined,
+        REDUCED.app,
+      );
+  };
+
+  if (!scene) {
+    animations.add(plain);
     return;
   }
 
   // ---- the full version -----------------------------------------------
-  let morph: gsap.core.Timeline | null = null;
+  const room = scene;
+  const state = room.state;
+  let master: gsap.core.Timeline | null = null;
+  let failed = false;
 
-  /** 6.8 s: the wordmark flies to the top bar and the app builds around it. */
+  /** Something in the room broke: drop it and play the plain version from here. */
+  const fail = () => {
+    if (failed) return;
+    failed = true;
+    master?.kill();
+    room.root.remove();
+    room.flood.remove();
+    for (const dot of dots) dot.remove();
+    animations.add(plain);
+  };
+
+  /** The wordmark flies to the top bar and the app builds around it. */
   const land = (target: Element | null) => {
     if (!target) return fadeAway(0.6);
     const parts = request.findParts?.() ?? {};
@@ -295,139 +276,105 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
     const flight = gsap.timeline({ onComplete: finish });
     flight
       .to(hero.svg, { ...landing, duration: AT.end - AT.fly, ease: "power3.inOut" }, 0)
-      .to(scene.root, { opacity: 0, duration: 0.6, ease: "power1.inOut" }, 0)
+      .to(room.root, { opacity: 0, duration: 0.6, ease: "power1.inOut" }, 0)
       .to(backdrop, { opacity: 0, duration: 0.55, ease: "power1.inOut" }, 0.2);
     if (sidebar) flight.from(sidebar, { xPercent: -100, duration: 0.7, ease: "power3.out" }, 0.2);
     if (topbar) flight.from(topbar, { y: -14, opacity: 0, duration: 0.6, ease: "power2.out" }, 0.3);
     if (composer) flight.from(composer, { y: 36, opacity: 0, duration: 0.7, ease: "power3.out" }, 0.3);
   };
 
-  const prepareMorph = () => {
-    if (morph) return;
-    morph = buildMorph(hero, ridges[0], HAIRLINE);
-    master.add(morph.paused(false), AT.morph);
-  };
-
-  const emitMotes = () => {
-    if (!motes) return;
-    for (let index = 0; index < 22; index++) {
-      const x = summit.x + (Math.random() - 0.62) * 0.8 * width;
-      motes.add({
-        x,
-        y: ridges[0](x) - Math.random() * 0.3 * rise + 6,
-        vx: (Math.random() - 0.5) * 8,
-        vy: -5 - Math.random() * 10,
-        radius: 0.7 + Math.random() * 0.8,
-        life: 1.4 + Math.random() * 1.2,
-        delay: Math.random(),
-        peak: 0.16 + Math.random() * 0.2,
-        shape: "swell",
-        keep: 0.9,
-      });
-    }
-  };
-
-  const master = gsap.timeline({ onUpdate: scene.rim.draw });
   animations.add(() => {
-    // The heavy work is spread over the first half second, while the screen
-    // is black, so that no single frame has to carry all of it.
-    scene.layers.forEach((layer, index) => gsap.delayedCall(0.05 + index * 0.07, layer.paint));
-    gsap.delayedCall(0.34, scene.paintGrain);
-    gsap.delayedCall(0.42, () => animations.add(prepareMorph));
-    gsap.set(hero.base, { opacity: LIT });
+    const timeline = gsap.timeline({
+      onUpdate: () => {
+        try {
+          room.apply();
+        } catch {
+          fail();
+        }
+      },
+    });
+    master = timeline;
 
-    // 0.0 to 0.6: everything goes to black (the dots are already flying).
-    master.to(backdrop, { opacity: 1, duration: 0.35, ease: "power1.out" }, AT.dots);
-    master.call(cover, undefined, COVERED_AT);
+    // The pictures are painted one at a time while the screen goes black and
+    // stays black, so that no single frame has to carry all of that work.
+    const paint = () => {
+      if (failed) return;
+      try {
+        if (room.paintNext()) gsap.delayedCall(0.028, paint);
+      } catch {
+        fail();
+      }
+    };
+    gsap.delayedCall(0.03, paint);
 
-    // 0.6 to 1.6: the horizon line draws outward, with a slight bloom.
-    master.to(rim, { reveal: 1, duration: AT.ridges - AT.horizon, ease: "power2.inOut" }, AT.horizon);
-    master.fromTo(
-      scene.bloom,
-      { scaleX: 0.02, opacity: 0 },
-      { scaleX: 1, opacity: 1, duration: AT.ridges - AT.horizon, ease: "power2.inOut" },
-      AT.horizon,
+    // 0.0 to 0.4: the lights go out. The dots of the key go one by one, left
+    // to right, and everything else goes to black.
+    timeline.to(backdrop, { opacity: 1, duration: 0.35, ease: "power1.out" }, AT.dots);
+    dots.forEach((dot, index) => {
+      const share = dots.length > 1 ? index / (dots.length - 1) : 0;
+      timeline.to(dot, { opacity: 0, duration: DOT_SECONDS, ease: "power1.in" }, DOTS_FROM + (DOTS_TO - DOTS_FROM) * share);
+    });
+    timeline.call(cover, undefined, COVERED_AT);
+
+    // 0.85: the blade of light comes up at the left and starts across. It
+    // gathers speed all the way; the camera moves in at one even pace.
+    const crossing = AT.white - AT.light;
+    const gather = (t: number) => 0.72 * t + 0.28 * t * t;
+    const atCut = gather((AT.kick - AT.light) / crossing);
+    const beamTo = room.beamFrom + (room.beamAtCut - room.beamFrom) / atCut;
+    timeline.fromTo(state, { beam: room.beamFrom }, { beam: beamTo, duration: crossing, ease: gather }, AT.light);
+    timeline.fromTo(state, { push: 0 }, { push: 1, duration: crossing, ease: "none" }, AT.light);
+    timeline.fromTo(state, { air: 0 }, { air: crossing, duration: crossing, ease: "none" }, AT.light);
+    timeline.fromTo(state, { light: 0 }, { light: 1, duration: LIGHT_UP_SECONDS, ease: "sine.inOut" }, AT.light);
+    timeline.fromTo(state, { rim: 0 }, { rim: 0.27, duration: LIGHT_UP_SECONDS, ease: "sine.inOut" }, AT.light);
+    timeline.fromTo(room.grain, { opacity: 0 }, { opacity: 1, duration: LIGHT_UP_SECONDS, ease: "none" }, AT.light);
+
+    // 4.25: the blade lines up with the cut of the "l". The cut kicks the
+    // light back: a flare that grows from that point until it is everything.
+    const flare = AT.white - AT.kick;
+    timeline.fromTo(
+      room.bloom,
+      { scale: 0.012, opacity: 0 },
+      { scale: 0.05, opacity: 1, duration: 0.09, ease: "power2.out" },
+      AT.kick,
+    );
+    timeline.to(room.bloom, { scale: 1, duration: flare - 0.09, ease: "power2.in" }, AT.kick + 0.09);
+    timeline.to(room.lit, { opacity: 1, duration: flare * 0.6, ease: "power1.in" }, AT.kick);
+    timeline.set(room.flood, { visibility: "visible" }, AT.kick);
+    timeline.fromTo(
+      room.flood,
+      { opacity: 0 },
+      { opacity: 1, duration: flare * 0.75, ease: "power2.in" },
+      AT.white - flare * 0.75,
     );
 
-    // 1.6 to 3.4: the line lifts and unfolds into ridges. The camera pushes
-    // forward until the morph: each layer grows to its resting size, nearer
-    // layers from further away, so they move at different speeds.
-    master.to(rim, { lift: 1, duration: UNFOLD_SECONDS, ease: "power3.out" }, AT.ridges);
-    master.to(rim, { glow: 0.42, duration: 1.2, ease: "power1.inOut" }, AT.ridges + 0.2);
-    master.to(scene.bloom, { opacity: 0, duration: 0.9, ease: "power1.out" }, AT.ridges);
-    scene.layers.forEach((layer, index) => {
-      master.fromTo(
-        layer.canvas,
-        { scaleY: 0 },
-        { scaleY: 1, duration: UNFOLD_SECONDS, ease: "power3.out" },
-        AT.ridges + index * UNFOLD_STAGGER,
-      );
-      // A nearer layer starts as a flat bar below the horizon, which would
-      // read as a stripe. It fades in while it takes its shape instead.
-      if (index > 0) {
-        master.fromTo(
-          layer.canvas,
-          { opacity: 0 },
-          { opacity: 1, duration: UNFOLD_SECONDS * 0.45, ease: "power1.in" },
-          AT.ridges + index * UNFOLD_STAGGER,
-        );
-      }
-      master.fromTo(
-        layer.wrap,
-        { scale: 1 / layer.push },
-        { scale: 1, duration: AT.morph - AT.ridges, ease: "sine.out" },
-        AT.ridges,
-      );
-    });
-    scene.mists.forEach((mist, index) => {
-      const drift = (index % 2 === 0 ? 1 : -1) * width * 0.05;
-      master.fromTo(mist, { opacity: 0 }, { opacity: 0.6, duration: 1.4, ease: "power1.inOut" }, AT.ridges + 0.7);
-      master.fromTo(mist, { x: -drift }, { x: drift, duration: AT.end - AT.ridges, ease: "none" }, AT.ridges + 0.7);
-      master.to(mist, { opacity: 1, duration: AT.morph - AT.dawn, ease: "sine.inOut" }, AT.dawn);
-    });
-
-    // 3.4 to 4.6: dawn rises behind the far ridge and spreads along the peaks.
-    if (scene.glow) {
-      master.fromTo(
-        scene.glow,
-        { opacity: 0, yPercent: 16, scaleX: 0.45, scaleY: 0.7 },
-        { opacity: 1, yPercent: 0, scaleX: 1, scaleY: 1, duration: AT.morph - AT.dawn, ease: "sine.inOut" },
-        AT.dawn,
-      );
-      master.to(scene.glow, { opacity: 0.55, duration: 1.2, ease: "sine.inOut" }, AT.morph);
-    }
-    master.to(rim, { light: 1, duration: AT.morph - AT.dawn, ease: "sine.inOut" }, AT.dawn);
-    master.call(emitMotes, undefined, AT.dawn);
-
-    // 4.6 to 6.0: the letters take over the far ridgeline where they lie on
-    // it and form; the rest of the line fades. Then the light sweep.
-    master.call(
+    // 4.6: white. Under it the lit object is put away and the flat wordmark
+    // takes its place: the same shape in the same place.
+    timeline.call(
       () => {
-        animations.add(prepareMorph);
-        rim.cut = true;
+        room.strike();
         hero.svg.style.visibility = "visible";
       },
       undefined,
-      AT.morph,
+      AT.white,
     );
-    master.to(rim, { fade: 0, duration: 0.7, ease: "power1.out" }, AT.morph);
-    // A hairline is all light; spread over whole letters the same light is dimmer.
-    master.to(hero.base, { opacity: 0.6, duration: 0.6, ease: "power1.inOut" }, AT.morph + 0.1);
-    master.set(hero.sweep, { attr: { visibility: "visible" } }, SWEEP_AT);
-    master.fromTo(
-      hero.gradient,
-      { attr: { x1: -170, x2: -50 } },
-      { attr: { x1: 330, x2: 450 }, duration: SWEEP_SECONDS, ease: "power1.inOut" },
-      SWEEP_AT,
+    timeline.set(room.glow, { opacity: 0.9 }, AT.white);
+
+    // 4.65 to 5.35: the white drains away, from the corners inward, and
+    // leaves the wordmark.
+    const drain = AT.lock - AT.white - WHITE_HOLD_SECONDS;
+    timeline.to(room.flood, { opacity: 0, duration: drain * 0.4, ease: "power1.out" }, AT.white + WHITE_HOLD_SECONDS);
+    timeline.set(room.flood, { visibility: "hidden" }, AT.white + WHITE_HOLD_SECONDS + drain * 0.4);
+    timeline.to(
+      room.bloom,
+      { opacity: 0, scale: 0.55, duration: drain, ease: "power2.out" },
+      AT.white + WHITE_HOLD_SECONDS,
     );
+    timeline.to(room.glow, { opacity: 0, duration: drain + 0.3, ease: "power1.out" }, AT.white + WHITE_HOLD_SECONDS);
 
-    // 6.0 to 6.8: hold. The sweep has lit every letter.
-    master.set(hero.base, { opacity: 1 }, AT.hold);
-    master.set(hero.sweep, { attr: { visibility: "hidden" } }, AT.hold);
-
-    // 6.8 to 7.8: into the app.
-    master.call(
-      () => whenAppIsThere(WAIT_FOR_APP_SECONDS - (AT.fly - AT.hold), land),
+    // 6.05 to 7.05: into the app.
+    timeline.call(
+      () => whenAppIsThere(WAIT_FOR_APP_SECONDS - (AT.fly - AT.lock), land),
       undefined,
       AT.fly,
     );

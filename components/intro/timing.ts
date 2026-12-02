@@ -1,53 +1,57 @@
 /*
  * When things happen in the intro, in seconds from the accepted key.
- * These are the rows of the table in PLAN.md section 7.3.
+ *
+ *   0.00  the dots of the key go out one by one; everything goes to black
+ *   0.40  black: the page underneath is swapped
+ *   0.85  first light: a blade of light fades up at the left
+ *   1.5   the blade reaches the wordmark and catches its first edge
+ *   4.25  it reaches the cut at the top of the "l", which kicks it back
+ *   4.60  white
+ *   5.35  the wordmark is white on black and still
+ *   6.05  it flies to the top bar
+ *   7.05  the end
  */
 export const AT = {
-  /** 0.0 to 0.6: the dots break into light, everything else goes to black. */
+  /** The dots go out, the backdrop fades to black. */
   dots: 0,
-  /** 0.6 to 1.6: the horizon line draws outward from the centre. */
-  horizon: 0.6,
-  /** 1.6 to 3.4: the line lifts and unfolds into ridges; the camera pushes in. */
-  ridges: 1.6,
-  /** 3.4 to 4.6: dawn. */
-  dawn: 3.4,
-  /** 4.6 to 6.0: the top ridgeline becomes the wordmark, then the light sweep. */
-  morph: 4.6,
-  /** 6.0 to 6.8: hold. */
-  hold: 6.0,
-  /** 6.8 to 7.8: the wordmark flies to the top bar and the app builds around it. */
-  fly: 6.8,
-  end: 7.8,
+  /** The blade of light fades up and starts across. */
+  light: 0.85,
+  /** The blade lines up with the cut of the "l": the flare starts. */
+  kick: 4.25,
+  /** The whole screen is white. Under it the lit object is swapped for the flat wordmark. */
+  white: 4.6,
+  /** The white has drained away: the wordmark is locked. */
+  lock: 5.35,
+  /** The wordmark flies to the top bar and the app builds around it. */
+  fly: 6.05,
+  end: 7.05,
 } as const;
 
 /** The screen is fully black from here on, so the page underneath may change. */
 export const COVERED_AT = 0.4;
 
-/** How long one letter takes to form, and the delay between letters. */
-export const MORPH_SECONDS = 0.95;
-export const MORPH_STAGGER = 0.07;
+/** The dots go out between these two moments, left to right. */
+export const DOTS_FROM = 0.03;
+export const DOTS_TO = 0.3;
+export const DOT_SECONDS = 0.1;
 
-/** The light sweep runs across the finished letters at the end of the morph. */
-export const SWEEP_AT = 5.3;
-export const SWEEP_SECONDS = AT.hold - SWEEP_AT;
+/** The light takes this long to come up. */
+export const LIGHT_UP_SECONDS = 0.7;
 
-/** How long each ridge layer takes to unfold, and the delay between layers. */
-export const UNFOLD_SECONDS = 1.35;
-export const UNFOLD_STAGGER = 0.14;
+/** How long the screen stays fully white. */
+export const WHITE_HOLD_SECONDS = 0.05;
 
 /**
- * If the app's top bar has still not appeared this long after the hold
- * began, the intro fades out instead of flying the wordmark to it.
+ * If the app's top bar has still not appeared this long after the wordmark
+ * locked, the intro fades out instead of flying the wordmark to it.
  */
 export const WAIT_FOR_APP_SECONDS = 4;
 
-/** The reduced-motion version: the line draws, the wordmark fades in, then the app. */
+/** The reduced-motion version, and the fallback: the wordmark fades in from black, then the app. */
 export const REDUCED = {
   covered: 0.3,
-  line: 0.15,
-  lineSeconds: 0.6,
-  wordmark: 0.6,
-  wordmarkSeconds: 0.4,
+  wordmark: 0.5,
+  wordmarkSeconds: 0.45,
   app: 1.0,
   end: 1.5,
 } as const;

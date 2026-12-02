@@ -1,82 +1,56 @@
-import { gsap } from "gsap";
 import { WORDMARK_LETTERS, WORDMARK_PATHS, WORDMARK_VIEWBOX } from "@/components/logo";
-import { MORPH_SECONDS, MORPH_STAGGER } from "./timing";
 
 /*
- * The big wordmark in the middle of the intro.
- *
- * It starts as the far ridgeline: four closed hairline bands that lie
- * exactly on the ridge, one for each letter. MorphSVG then turns each band
- * into its letter. (One path cannot become four letters: MorphSVG pairs one
- * shape with one shape. And an open line cannot become a filled letter
- * without folding over itself, hence the closed bands.)
+ * The flat wordmark: the one that stays when the light has gone, and that
+ * flies to the top bar. The lit object of the intro (relief.ts) is drawn
+ * from the same paths into the same box, so the two lie exactly on top of
+ * each other.
  */
 
 const SVG = "http://www.w3.org/2000/svg";
 const [VIEW_X, VIEW_Y, VIEW_WIDTH, VIEW_HEIGHT] = WORDMARK_VIEWBOX.split(" ").map(Number);
 
-/** The top of the "l": the wordmark's highest point, in the wordmark's own units. */
-const SUMMIT = { x: 318.2, y: -8 } as const;
-/** The line the letters stand on. */
-const BASELINE = 150;
-
-type Letter = (typeof WORDMARK_LETTERS)[number];
-
-/** The stretch of ridge each letter is made from. Together they cover the ridge from the "u" to the summit. */
-const RANGES: Record<Letter, readonly [number, number]> = {
-  u: [0, 105],
-  r: [105, 169],
-  a: [169, 292],
-  l: [292, SUMMIT.x],
-};
-
-const SWEEP_ID = "ural-intro-sweep";
+/** The middle of the slanted cut at the top of the "l", in the wordmark's own units. */
+const CUT = { x: 311.7, y: 5 } as const;
 
 /** Where the wordmark sits on screen, and how many pixels one of its units is. */
 export type HeroBox = { left: number; top: number; width: number; height: number; scale: number };
 
 /**
- * The wordmark stands just above the horizon, as wide as fits. Its summit
- * decides where the highest mountain is, so this is worked out first.
+ * The wordmark fills the middle of the screen: four fifths of a phone's
+ * width, and never so large that it crowds a wide screen.
  */
-export function heroBox(width: number, height: number, horizon: number): HeroBox {
-  const baseline = horizon - height * 0.035;
-  const tallest = ((baseline - height * 0.06) * VIEW_WIDTH) / (BASELINE - VIEW_Y);
-  const wide = Math.round(Math.max(120, Math.min(width * 0.72, 560, tallest)));
+export function heroBox(width: number, height: number): HeroBox {
+  const wide = Math.round(Math.max(120, Math.min(width * 0.8, height * 0.98, 860)));
   const scale = wide / VIEW_WIDTH;
+  const tall = VIEW_HEIGHT * scale;
   return {
     left: Math.round((width - wide) / 2),
-    top: Math.round(baseline - (BASELINE - VIEW_Y) * scale),
+    top: Math.round(height * 0.49 - tall / 2),
     width: wide,
-    height: VIEW_HEIGHT * scale,
+    height: tall,
     scale,
   };
 }
 
-/** A point of the wordmark, in screen pixels. */
-function onScreen(box: HeroBox, x: number, y: number): { x: number; y: number } {
-  return { x: box.left + (x - VIEW_X) * box.scale, y: box.top + (y - VIEW_Y) * box.scale };
+/** The transform that draws the wordmark's units into a box whose corner is at (left, top), in pixels. */
+export function unitsToPixels(box: HeroBox, left: number, top: number): [number, number, number, number, number, number] {
+  return [box.scale, 0, 0, box.scale, left - VIEW_X * box.scale, top - VIEW_Y * box.scale];
 }
 
-export function summitOnScreen(box: HeroBox): { x: number; y: number } {
-  return onScreen(box, SUMMIT.x, SUMMIT.y);
+/** The middle of the cut of the "l", in screen pixels. */
+export function cutOnScreen(box: HeroBox): { x: number; y: number } {
+  return { x: box.left + (CUT.x - VIEW_X) * box.scale, y: box.top + (CUT.y - VIEW_Y) * box.scale };
 }
 
-/** The screen x where the first letter begins: the ridge left of this stays a ridge. */
-export function startOnScreen(box: HeroBox): number {
-  return onScreen(box, RANGES.u[0], 0).x;
+/** All four letters as one outline. The "a" has a counter: fill it with the even-odd rule. */
+export function wordmarkOutline(): Path2D {
+  const outline = new Path2D();
+  for (const letter of WORDMARK_LETTERS) outline.addPath(new Path2D(WORDMARK_PATHS[letter]));
+  return outline;
 }
 
-export type Hero = {
-  svg: SVGSVGElement;
-  box: HeroBox;
-  /** The four letters that morph. */
-  base: SVGGElement;
-  letters: SVGPathElement[];
-  /** A second copy of the finished letters that the light sweep is painted on. */
-  sweep: SVGGElement;
-  gradient: SVGLinearGradientElement;
-};
+export type Hero = { svg: SVGSVGElement; box: HeroBox };
 
 function svgElement<K extends keyof SVGElementTagNameMap>(
   name: K,
@@ -87,97 +61,14 @@ function svgElement<K extends keyof SVGElementTagNameMap>(
   return element;
 }
 
-/** The wordmark, hidden and with no shapes yet. It is the only thing in the intro with a name: "ural". */
+/** The flat wordmark, hidden. It is the only thing in the intro with a name: "ural". */
 export function buildHero(box: HeroBox): Hero {
   const svg = svgElement("svg", { viewBox: WORDMARK_VIEWBOX, role: "img", "aria-label": "ural" });
   svg.style.cssText = `position:absolute;left:${box.left}px;top:${box.top}px;width:${box.width}px;height:${box.height}px;overflow:visible;visibility:hidden`;
-
-  // The sweep: everything left of the moving edge is fully lit, the edge
-  // itself is a little brighter, and right of it nothing is painted yet.
-  const gradient = svgElement("linearGradient", {
-    id: SWEEP_ID,
-    gradientUnits: "userSpaceOnUse",
-    x1: "-170",
-    y1: "-20",
-    x2: "-50",
-    y2: "20",
-  });
-  gradient.append(
-    svgElement("stop", { offset: "0", "stop-color": "#f1f1f1", "stop-opacity": "1" }),
-    svgElement("stop", { offset: "0.6", "stop-color": "#ffffff", "stop-opacity": "1" }),
-    svgElement("stop", { offset: "1", "stop-color": "#ffffff", "stop-opacity": "0" }),
-  );
-  const defs = svgElement("defs", {});
-  defs.append(gradient);
-
-  const base = svgElement("g", { fill: "#f1f1f1", "fill-rule": "evenodd" });
-  const sweep = svgElement("g", { fill: `url(#${SWEEP_ID})`, "fill-rule": "evenodd", visibility: "hidden" });
-  const letters = WORDMARK_LETTERS.map((letter) => {
-    sweep.append(svgElement("path", { d: WORDMARK_PATHS[letter] }));
-    const path = svgElement("path", { "data-letter": letter });
-    base.append(path);
-    return path;
-  });
-
-  svg.append(defs, base, sweep);
-  return { svg, box, base, letters, sweep, gradient };
-}
-
-/** Gives the letters their real shapes at once (the reduced-motion version has no morph). */
-export function showLetters(hero: Hero): void {
-  hero.letters.forEach((path, index) => path.setAttribute("d", WORDMARK_PATHS[WORDMARK_LETTERS[index]]));
-}
-
-/**
- * A closed band along a stretch of ridge: the ridge points from left to
- * right, half the thickness above the line, then back again half below it.
- */
-function band(
-  ridge: (x: number) => number,
-  [from, to]: readonly [number, number],
-  thickness: number,
-  step: number,
-): string {
-  const xs: number[] = [];
-  for (let x = from; x < to; x += step) xs.push(x);
-  xs.push(to);
-  const half = thickness / 2;
-  const point = (x: number, y: number, first: boolean) => `${first ? "M" : "L"}${x.toFixed(2)} ${y.toFixed(2)}`;
-  const top = xs.map((x, index) => point(x, ridge(x) - half, index === 0));
-  const bottom = xs.reverse().map((x) => point(x, ridge(x) + half, false));
-  return `${top.join("")}${bottom.join("")}Z`;
-}
-
-/**
- * Lays the four bands on the ridge and builds the morph into the letters.
- * `ridge` is the far ridgeline in screen pixels; `hairline` is its thickness
- * in pixels.
- *
- * MorphSVG matches up the points of both shapes the first time a tween
- * renders, which is slow enough to drop frames. So the timeline is run to
- * its end and back once here, while the screen is still black. It is
- * returned paused, with the letters as bands.
- */
-export function buildMorph(
-  hero: Hero,
-  ridge: (screenX: number) => number,
-  hairline: number,
-): gsap.core.Timeline {
-  const { box } = hero;
-  const ridgeInUnits = (x: number) =>
-    (ridge(box.left + (x - VIEW_X) * box.scale) - box.top) / box.scale + VIEW_Y;
-  // A point about every three pixels follows the ridge closely.
-  const step = 3 / box.scale;
-
-  const timeline = gsap.timeline({
-    paused: true,
-    defaults: { duration: MORPH_SECONDS, ease: "power3.inOut" },
-  });
-  hero.letters.forEach((path, index) => {
-    const letter = WORDMARK_LETTERS[index];
-    path.setAttribute("d", band(ridgeInUnits, RANGES[letter], hairline / box.scale, step));
-    timeline.to(path, { morphSVG: WORDMARK_PATHS[letter] }, index * MORPH_STAGGER);
-  });
-  timeline.progress(1).progress(0);
-  return timeline;
+  const letters = svgElement("g", { fill: "#f1f1f1", "fill-rule": "evenodd" });
+  for (const letter of WORDMARK_LETTERS) {
+    letters.append(svgElement("path", { "data-letter": letter, d: WORDMARK_PATHS[letter] }));
+  }
+  svg.append(letters);
+  return { svg, box };
 }

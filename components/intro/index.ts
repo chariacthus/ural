@@ -13,7 +13,7 @@ export type IntroRequest = {
    * or null when replaying from inside the app.
    */
   field: { left: number; top: number; width: number; height: number } | null;
-  /** How many characters were typed: that many dots break into light. */
+  /** How many characters were typed: that many dots go out. */
   length: number;
   /**
    * Called exactly once: when the screen is completely black, so the page

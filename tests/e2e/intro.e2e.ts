@@ -103,8 +103,8 @@ test.describe("the intro (PLAN.md 7.3)", () => {
     await introStarted(page);
     const seen = await introOver(page);
 
-    // The plan says about 7 to 8 seconds; a busy test machine may add a little.
-    expect(seen.seconds).toBeGreaterThan(7);
+    // About 7 seconds (components/intro/timing.ts); a busy test machine may add a little.
+    expect(seen.seconds).toBeGreaterThan(6.5);
     expect(seen.seconds).toBeLessThan(9.5);
     await expectInsideApp(page);
     await expect(page.locator("[data-ural-intro]")).toHaveCount(0);
