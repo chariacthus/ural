@@ -70,7 +70,9 @@ function About() {
           </li>
           <li>
             <strong className="font-semibold text-fg">Tavily.</strong> When an answer uses the
-            web, your message is sent to Tavily as the search query.
+            web, your message is sent to Tavily as the search query. That happens when you
+            press the web chip, or when your message is about something current. In a private
+            chat it only happens when you press the web chip.
           </li>
           <li>
             <strong className="font-semibold text-fg">Vercel</strong> hosts the site. It keeps

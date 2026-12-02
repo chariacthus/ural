@@ -1,0 +1,84 @@
+import { readFileSync } from "node:fs";
+import { describe, expect, it } from "vitest";
+import { crisisLine, emergencyLine, UNKNOWN_EMERGENCY_LINE } from "@/lib/emergency";
+import { buildSystemPrompt, FORGET_LINE, formatWebResults, PROMPT_TEMPLATE } from "@/lib/prompt";
+
+/** The prompt as the plan gives it: the fenced block in section 9. */
+function planPrompt(): string {
+  const plan = readFileSync("PLAN.md", "utf8");
+  const section = plan.slice(plan.indexOf("## 9. ural's system prompt"));
+  const start = section.indexOf("```\n") + 4;
+  return section.slice(start, section.indexOf("\n```", start));
+}
+
+describe("the system prompt (PLAN.md section 9)", () => {
+  it("is the plan's prompt word for word, plus the one forget line", () => {
+    expect(PROMPT_TEMPLATE.replace(`\n${FORGET_LINE}`, "")).toBe(planPrompt());
+  });
+
+  it("fills in every placeholder", () => {
+    const prompt = buildSystemPrompt({
+      memories: ["likes tea", "lives in Aarhus"],
+      date: new Date("2026-12-02T10:00:00Z"),
+      country: "DK",
+    });
+    expect(prompt).not.toMatch(/\{[A-Z_]+\}/);
+    expect(prompt).toContain("contact emergency services: 112 (Denmark)");
+    expect(prompt).toContain("Livslinien: 70 201 201");
+    expect(prompt).toContain("  - likes tea\n  - lives in Aarhus");
+    expect(prompt).toContain("2 December 2026");
+    expect(prompt).toContain("Denmark (DK)");
+  });
+
+  it("says so when it knows nothing yet and when the country is unknown", () => {
+    const prompt = buildSystemPrompt({ memories: [], date: new Date(), country: null });
+    expect(prompt).toContain("What you know about this user: nothing yet");
+    expect(prompt).toContain(UNKNOWN_EMERGENCY_LINE);
+    expect(prompt).toContain("likely country is unknown");
+  });
+
+  it("does not expand a placeholder that arrives inside a memory", () => {
+    const prompt = buildSystemPrompt({ memories: ["{DATE}"], date: new Date(), country: null });
+    expect(prompt).toContain("  - {DATE}");
+  });
+
+  it("numbers web results the way the prompt cites them", () => {
+    const block = formatWebResults(
+      [
+        { title: "One", url: "https://a.test/1", content: "first" },
+        { title: "Two", url: "https://b.test/2", content: "second" },
+      ],
+      new Date("2026-12-02T10:00:00Z"),
+    );
+    expect(block).toContain("[1] One\nhttps://a.test/1\nfirst");
+    expect(block).toContain("[2] Two");
+    expect(formatWebResults([], new Date())).toBe("");
+  });
+});
+
+describe("emergency and crisis numbers (PLAN.md section 11)", () => {
+  it("knows the plan's starting list", () => {
+    expect(emergencyLine("DK")).toBe("112 (Denmark)");
+    expect(emergencyLine("dk")).toBe("112 (Denmark)");
+    expect(emergencyLine("US")).toContain("911");
+    expect(emergencyLine("GB")).toMatch(/999/);
+    expect(emergencyLine("AU")).toContain("000");
+    expect(emergencyLine("NZ")).toContain("111");
+    expect(emergencyLine("JP")).toMatch(/110.*119/);
+    expect(emergencyLine("BR")).toMatch(/190.*192.*193/);
+  });
+
+  it("falls back to the general line for an unknown country", () => {
+    for (const country of [null, "", "ZZ", "Denmark", "D"]) {
+      expect(emergencyLine(country)).toBe(UNKNOWN_EMERGENCY_LINE);
+    }
+  });
+
+  it("falls back from a missing crisis line to the emergency line", () => {
+    expect(crisisLine("DK")).toContain("70 201 201");
+    expect(crisisLine("GB")).toContain("116 123");
+    expect(crisisLine("US")).toContain("988");
+    expect(crisisLine("BG")).toBe(emergencyLine("BG"));
+    expect(crisisLine(null)).toBe(UNKNOWN_EMERGENCY_LINE);
+  });
+});

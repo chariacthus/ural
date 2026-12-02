@@ -1,30 +1,36 @@
 import "server-only";
+import { createTagStripper } from "@/lib/memory/tags";
 import { classifyMessage, pickModels } from "@/lib/models";
-import {
-  getDailyUsage,
-  getFreeModels,
-  streamCompletion,
-  type ModelMessage,
-} from "@/lib/openrouter";
-import type { ChatErrorCode, ChatSummary, StreamEvent } from "./contract";
+import { getDailyUsage, getFreeModels, streamCompletion } from "@/lib/openrouter";
+import { formatWebResults } from "@/lib/prompt";
+import { toSources, webSearch } from "@/lib/search/tavily";
+import { searchQuery, shouldSearch } from "@/lib/search/trigger";
+import type { Attachment, ChatErrorCode, ChatSummary, StreamEvent } from "./contract";
 import { logChatFailure } from "./log";
+import { buildModelMessages } from "./model-messages";
 import type { Reply } from "./save-once";
+import type { HistoryTurn } from "./store";
 
 /*
  * Answering one message (PLAN.md section 8.1, steps 4 to 8), as the sequence
- * of events the browser receives: `start`, a `delta` for each piece of text,
- * then exactly one `done` or `error`.
+ * of events the browser receives: `start`, perhaps `searching` and `sources`,
+ * a `delta` for each piece of text, then exactly one `done` or `error`.
  */
 
 export type AnswerInput = {
   chat: ChatSummary;
   isNew: boolean;
-  /** What the person typed, and whether an image came with it: they decide the kind of model. */
+  /** What the person typed and attached. */
   text: string;
-  hasImage: boolean;
+  attachments: Attachment[];
+  /** The person pressed the "web" chip. */
+  webRequested: boolean;
   /** The model chip, if the person chose a model themselves. */
   requestedModel: string | undefined;
-  messages: ModelMessage[];
+  /** The system prompt, already filled in for this person. */
+  system: string;
+  /** Earlier turns of the chat, oldest first. */
+  history: HistoryTurn[];
   personRef: string;
   /** Aborts when nobody is listening any more. */
   signal: AbortSignal;
@@ -32,6 +38,8 @@ export type AnswerInput = {
   reply: Reply;
   /** Stores the turn with the reply so far; false if it could not be stored. */
   save: () => Promise<boolean>;
+  /** Stores what the reply asked to remember and forget; returns how many memories were added. */
+  remember: (memories: string[], forgets: string[]) => Promise<number>;
 };
 
 function failed(code: ChatErrorCode, resetsAt?: string): StreamEvent {
@@ -48,7 +56,7 @@ async function noAnswer(code: ChatErrorCode): Promise<StreamEvent> {
 
 /** Everything after `start`. Its last event is always the final one. */
 async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
-  const { chat, reply } = input;
+  const { chat, reply, text, attachments } = input;
 
   const usage = await getDailyUsage();
   if (usage && usage.used >= usage.limit) {
@@ -56,8 +64,9 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
     return;
   }
 
+  const hasImage = attachments.some((attachment) => attachment.kind === "image");
   const pick = pickModels({
-    kind: classifyMessage(input.text, input.hasImage),
+    kind: classifyMessage(text, hasImage),
     catalog: await getFreeModels(),
     requested: input.requestedModel,
     privateMode: chat.privateMode,
@@ -67,22 +76,43 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
     return;
   }
 
+  // The web (PLAN.md section 8.3): on request, or when the message is about
+  // something current. Never for an emergency, and in a private chat only on
+  // request, because the message itself is the search query.
+  let web = "";
+  if (shouldSearch({ text, webRequested: input.webRequested, auto: !chat.privateMode })) {
+    yield { type: "searching" };
+    const results = await webSearch(searchQuery(text), input.signal);
+    if (results.length > 0) {
+      reply.sources = toSources(results);
+      web = formatWebResults(results, new Date());
+      yield { type: "sources", sources: reply.sources };
+    }
+  }
+
   // If the stream stops without saying why (the browser went away), there is
   // neither an `end` nor an `error`, and these keep their starting values.
   let complete = false;
   let failure: ChatErrorCode = "unknown";
 
+  // <memory> and <forget> tags are taken out of the text as it streams.
+  const tags = createTagStripper();
+  const show = (shown: string): StreamEvent[] => {
+    if (!shown) return [];
+    reply.text += shown;
+    return [{ type: "delta", text: shown }];
+  };
+
   const completion = streamCompletion({
     models: pick.models,
-    messages: input.messages,
+    messages: buildModelMessages({ system: input.system, web, history: input.history, text, attachments }),
     privateMode: chat.privateMode,
     personRef: input.personRef,
     signal: input.signal,
   });
   for await (const event of completion) {
     if (event.type === "text") {
-      reply.text += event.text;
-      yield { type: "delta", text: event.text };
+      yield* show(tags.push(event.text));
     } else if (event.type === "end") {
       reply.model = event.model;
       complete = event.complete;
@@ -90,6 +120,7 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
       failure = event.code;
     }
   }
+  yield* show(tags.flush());
 
   if (!reply.text) {
     yield await noAnswer(failure);
@@ -98,10 +129,19 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
 
   // Whatever text arrived is kept, even from an answer that broke off. It is
   // saved before `done` goes out, so the person's next message already finds it.
-  // Milestone 3 reports here how many memories the answer added.
-  yield (await input.save())
-    ? { type: "done", model: reply.model, complete, memories: 0 }
-    : failed("unknown");
+  if (!(await input.save())) {
+    yield failed("unknown");
+    return;
+  }
+
+  let remembered = 0;
+  try {
+    remembered = await input.remember(tags.memories(), tags.forgets());
+  } catch (error) {
+    // The answer itself is safe; a memory that could not be stored is not worth failing it.
+    logChatFailure("remembering", error);
+  }
+  yield { type: "done", model: reply.model, complete, memories: remembered };
 }
 
 /** The events of one answer. Never throws: an unexpected failure becomes an `error` event. */

@@ -40,6 +40,8 @@ function userMessage(text: string, attachments: Attachment[]): ModelMessage {
 
 export type ModelMessagesInput = {
   system: string;
+  /** Web results for this message, already formatted; empty if there are none. */
+  web?: string;
   /** Earlier turns of the chat, oldest first. */
   history: HistoryTurn[];
   /** What the person typed. */
@@ -49,7 +51,8 @@ export type ModelMessagesInput = {
 
 export function buildModelMessages(input: ModelMessagesInput): ModelMessage[] {
   return [
-    { role: "system", content: input.system },
+    // One system message: some providers accept no more than that.
+    { role: "system", content: input.web ? `${input.system}\n\n${input.web}` : input.system },
     ...input.history,
     userMessage(input.text, input.attachments),
   ];

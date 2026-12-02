@@ -17,7 +17,7 @@ describe("saveOnce", () => {
   });
 
   it("stores the turn with the reply as it stands when first called", async () => {
-    const reply: Reply = { text: "", model: null };
+    const reply: Reply = { text: "", model: null, sources: null };
     const save = saveOnce(turn, reply);
 
     reply.text = "General Kenobi.";
@@ -31,7 +31,7 @@ describe("saveOnce", () => {
   });
 
   it("stores a turn only once, however often and however closely it is asked", async () => {
-    const save = saveOnce(turn, { text: "An answer.", model: null });
+    const save = saveOnce(turn, { text: "An answer.", model: null, sources: null });
 
     expect(await Promise.all([save(), save()])).toEqual([true, true]);
     expect(await save()).toBe(true);
@@ -39,7 +39,7 @@ describe("saveOnce", () => {
   });
 
   it("stores nothing when there is no answer text", async () => {
-    const save = saveOnce(turn, { text: "", model: "a/model:free" });
+    const save = saveOnce(turn, { text: "", model: "a/model:free", sources: null });
 
     expect(await save()).toBe(false);
     expect(saveTurn).not.toHaveBeenCalled();
@@ -48,7 +48,7 @@ describe("saveOnce", () => {
   it("reports a failed save as false, logs it without the messages, and does not try again", async () => {
     const error = vi.spyOn(console, "error").mockImplementation(() => {});
     vi.mocked(saveTurn).mockRejectedValue(new Error("insert failed, params: Hello there, A secret answer."));
-    const save = saveOnce(turn, { text: "A secret answer.", model: null });
+    const save = saveOnce(turn, { text: "A secret answer.", model: null, sources: null });
 
     expect(await save()).toBe(false);
     expect(await save()).toBe(false);

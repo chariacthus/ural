@@ -162,8 +162,10 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
             // The address becomes the chat's own without loading a new page,
             // so the answer keeps streaming into this view.
             if (event.isNew) window.history.replaceState(null, "", `/c/${event.chat.id}`);
+          } else if (event.type === "searching") {
+            change(() => ({ searching: true }));
           } else if (event.type === "sources") {
-            change(() => ({ sources: event.sources }));
+            change(() => ({ sources: event.sources, searching: false }));
           } else if (event.type === "delta") {
             gotText = true;
             waiting += event.text;
@@ -171,7 +173,13 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
           } else if (event.type === "done") {
             settled = true;
             flush();
-            change(() => ({ pending: false, model: event.model, cutOff: !event.complete }));
+            change(() => ({
+              pending: false,
+              searching: false,
+              model: event.model,
+              cutOff: !event.complete,
+              remembered: event.memories,
+            }));
           } else {
             settled = true;
             endEarly(event.code, event.resetsAt);

@@ -95,11 +95,13 @@ export type ChatErrorCode =
 
 /**
  * POST /api/chat answers with `application/x-ndjson`: one JSON object per
- * line, in this order: one `start`, optionally one `sources`, any number of
- * `delta`, then exactly one `done` or `error`.
+ * line, in this order: one `start`, optionally `searching` and one `sources`,
+ * any number of `delta`, then exactly one `done` or `error`.
  */
 export type StreamEvent =
   | { type: "start"; chat: ChatSummary; isNew: boolean }
+  /** ural is searching the web before it answers. */
+  | { type: "searching" }
   | { type: "sources"; sources: Source[] }
   | { type: "delta"; text: string }
   | {

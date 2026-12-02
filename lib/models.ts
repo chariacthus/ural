@@ -130,6 +130,11 @@ export function pickModels(input: PickInput): ModelPick {
     return { ok: true, kind, models: [FREE_ROUTER] };
   }
 
+  // The person chose a model that has no private provider: say so, rather
+  // than quietly answering with a different model (PLAN.md section 8.8).
+  const asked = input.catalog.find((model) => model.id === input.requested);
+  if (privateMode && asked && !asked.zdr) return { ok: false, problem: "no-private" };
+
   // Array.sort is stable: models of equal rank stay in catalog order.
   const preferences = PREFERENCES[kind];
   const ranked = [...usable].sort((a, b) => rankOf(a, preferences) - rankOf(b, preferences));

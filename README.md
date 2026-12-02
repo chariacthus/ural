@@ -10,7 +10,7 @@ models only, through OpenRouter. The full spec is in [PLAN.md](PLAN.md).
 | M0 project setup | done |
 | M1 entry, keys, sessions, admin | done |
 | M2 core chat | done (tested against a local stand-in for OpenRouter; not yet against the real service) |
-| M3 ural's mind | not started |
+| M3 ural's mind | done (tested against local stand-ins for OpenRouter and Tavily) |
 | M4 uploads and voice | not started |
 | M5 the intro | not started |
 | M6 finish | not started |
@@ -60,7 +60,26 @@ Other commands:
 npm run lint
 npm run typecheck
 npm run build
+npm test
 ```
+
+### Trying the chat without real keys
+
+Two small stand-ins answer like OpenRouter and Tavily, so the whole chat can
+be used locally without an account. Start them, and point the site at them in
+`.env.local`:
+
+```bash
+node tests/mocks/openrouter-server.mjs --port 4010
+node tests/mocks/tavily-server.mjs --port 4011
+```
+
+```bash
+OPENROUTER_BASE_URL=http://127.0.0.1:4010/api/v1
+TAVILY_BASE_URL=http://127.0.0.1:4011
+```
+
+Never set those two variables on Vercel.
 
 After changing `lib/db/schema.ts`, generate a migration and commit it:
 
@@ -116,7 +135,8 @@ The site deploys from GitHub to Vercel (Hobby plan).
 |---|---|
 | `app/` | Pages, layouts and API routes (Next.js App Router) |
 | `components/` | React components, including the inlined logo |
-| `lib/` | Server and shared logic: `auth/`, `api/`, `db/`, `admin/` |
+| `lib/` | Server and shared logic: `auth/`, `api/`, `db/`, `admin/`, `chat/`, `openrouter/`, `memory/`, `search/`, plus `models.ts` (auto-pick lists), `prompt.ts` and `emergency.ts` |
+| `tests/` | Unit tests (`npm test`) and local stand-ins for OpenRouter and Tavily (`tests/mocks/`) |
 | `drizzle/` | Database migrations, generated from `lib/db/schema.ts` |
 | `proxy.ts` | Renews the session cookie (Next.js 16's name for middleware) |
 | `scripts/` | Local database helper and the deploy-time migration step |

@@ -1,13 +1,15 @@
 import { after } from "next/server";
+import { countryCode } from "@/lib/api/client-ip";
 import { empty, route } from "@/lib/api/route";
 import { answerEvents } from "@/lib/chat/answer";
 import { ChatRequest, titleFromText, type ChatSummary } from "@/lib/chat/contract";
-import { attachmentInfo, buildModelMessages } from "@/lib/chat/model-messages";
+import { attachmentInfo } from "@/lib/chat/model-messages";
 import { NDJSON_HEADERS, streamEvents } from "@/lib/chat/ndjson";
 import { personRef } from "@/lib/chat/person-ref";
 import { saveOnce, type Reply } from "@/lib/chat/save-once";
 import { getChat, loadHistory } from "@/lib/chat/store";
-import { buildSystemPrompt, type PromptInput } from "@/lib/prompt";
+import { addMemories, forgetMatching, memoriesForPrompt } from "@/lib/memory/store";
+import { buildSystemPrompt } from "@/lib/prompt";
 
 /*
  * POST /api/chat (PLAN.md section 8.1): one message in, the answer out as a
@@ -45,14 +47,6 @@ function newChat(body: ChatRequest): ChatSummary {
   };
 }
 
-/**
- * What the system prompt is filled in with. Milestone 3 adds the person's
- * memories and the country from the `x-vercel-ip-country` header here.
- */
-function promptInput(): PromptInput {
-  return { memories: [], date: new Date(), country: null };
-}
-
 export const POST = route({ access: "person", body: ChatRequest }, async ({ request, body, person }) => {
   const stored = body.chatId ? await getChat(person.id, body.chatId) : null;
   if (body.chatId && !stored) return empty(404);
@@ -62,11 +56,17 @@ export const POST = route({ access: "person", body: ChatRequest }, async ({ requ
   const isNew = !stored;
   const attachments = body.attachments ?? [];
 
-  const messages = buildModelMessages({
-    system: buildSystemPrompt(promptInput()),
-    history: stored ? await loadHistory(person.id, chat.id, HISTORY_BUDGET_CHARS) : [],
-    text: body.text,
-    attachments,
+  // The system prompt (PLAN.md section 9) knows what ural remembers about the
+  // person, today's date, and the country the request came from, which picks
+  // the emergency and crisis numbers. The country is used here and not kept.
+  const [memories, history] = await Promise.all([
+    memoriesForPrompt(person.id),
+    stored ? loadHistory(person.id, chat.id, HISTORY_BUDGET_CHARS) : [],
+  ]);
+  const system = buildSystemPrompt({
+    memories,
+    date: new Date(),
+    country: countryCode(request.headers),
   });
 
   // The model is asked only for as long as someone listens: both the request
@@ -74,7 +74,7 @@ export const POST = route({ access: "person", body: ChatRequest }, async ({ requ
   const upstream = new AbortController();
   request.signal.addEventListener("abort", () => upstream.abort(), { once: true });
 
-  const reply: Reply = { text: "", model: null };
+  const reply: Reply = { text: "", model: null, sources: null };
   const save = saveOnce(
     {
       personId: person.id,
@@ -91,13 +91,19 @@ export const POST = route({ access: "person", body: ChatRequest }, async ({ requ
       chat,
       isNew,
       text: body.text,
-      hasImage: attachments.some((attachment) => attachment.kind === "image"),
+      attachments,
+      webRequested: body.web ?? false,
       requestedModel: body.model,
-      messages,
+      system,
+      history,
       personRef: personRef(person.id),
       signal: upstream.signal,
       reply,
       save,
+      remember: async (facts, forgets) => {
+        if (forgets.length > 0) await forgetMatching(person.id, forgets);
+        return addMemories(person.id, facts);
+      },
     }),
     () => upstream.abort(),
   );

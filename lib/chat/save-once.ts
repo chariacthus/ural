@@ -1,5 +1,6 @@
 import "server-only";
 import { logChatFailure } from "./log";
+import type { Source } from "./contract";
 import { saveTurn, type Turn } from "./store";
 
 /** The answer while it is being streamed: text is added to it as it arrives. */
@@ -7,6 +8,8 @@ export type Reply = {
   text: string;
   /** The model that answered; known only once it has finished. */
   model: string | null;
+  /** The web results the answer was given, if it used the web. */
+  sources: Source[] | null;
 };
 
 /**
@@ -30,8 +33,7 @@ export function saveOnce(turn: Omit<Turn, "assistant">, reply: Reply): () => Pro
     try {
       await saveTurn({
         ...turn,
-        // Milestone 3 adds the web sources of an answer.
-        assistant: { content: reply.text, model: reply.model, sources: null },
+        assistant: { content: reply.text, model: reply.model, sources: reply.sources },
       });
       return true;
     } catch (error) {

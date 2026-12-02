@@ -18,6 +18,10 @@ export type ShownMessage = ChatMessage & {
   pending?: boolean;
   /** The answer stopped before the model had finished. */
   cutOff?: boolean;
+  /** ural is searching the web before answering. */
+  searching?: boolean;
+  /** How many facts this answer added to memory. */
+  remembered?: number;
 };
 
 export function Messages({ messages }: { messages: ShownMessage[] }) {
@@ -69,10 +73,15 @@ function Answer({ message }: { message: ShownMessage }) {
     <div>
       <span className="sr-only">ural said:</span>
       {waiting ? (
-        <p role="status" aria-label="ural is thinking" className="flex h-6 items-center gap-1.5">
+        <p
+          role="status"
+          aria-label={message.searching ? "ural is searching the web" : "ural is thinking"}
+          className="flex h-6 items-center gap-1.5"
+        >
           <span className="answer-dot" />
           <span className="answer-dot" />
           <span className="answer-dot" />
+          {message.searching && <span className="ml-2 text-sm text-muted">Searching the web</span>}
         </p>
       ) : (
         <Markdown text={message.content} />
@@ -102,6 +111,7 @@ function Answer({ message }: { message: ShownMessage }) {
           <CopyButton text={message.content} />
           {message.model && <span>{shortModelName(message.model)}</span>}
           {message.cutOff && <span>The answer was cut off.</span>}
+          {message.remembered ? <span>Saved to memory</span> : null}
         </div>
       )}
     </div>
