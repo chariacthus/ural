@@ -351,6 +351,6 @@ These replace what the sections above say on the same points.
 - **The system prompt (9)** was changed in place: shorter replies, the answer first, a plain judgement with reasons when one is asked for. It does not tell the model what to conclude on any topic.
 - **Speed.** The model's silent thinking is switched off except for code questions, so the first words arrive in under a second instead of after about three. The daily counter is no longer read from OpenRouter before every answer.
 - **The sidebar (6)** has no large "Chats" heading with an icon: the list starts with the small "Today" and "Earlier" labels.
-- **The intro's sound (7.3)** is off unless a person turns it on in Settings.
-- **The intro (7.3)** is being redone to tell where the name comes from: see `components/intro/`.
+- **The intro has no sound (7.3).** The Sound switch and everything behind it are removed.
+- **The intro (7.3)** is redone as a studio logo lit in the dark: pitch black, a blade of light slides across a large dark ural logo and catches its edges, haze and dust move at different depths while the camera drifts in, it flares to white and drops into the top bar. No mountains. See `components/intro/`.
 

@@ -15,7 +15,6 @@ import {
   UNFOLD_STAGGER,
   WAIT_FOR_APP_SECONDS,
 } from "./timing";
-import { startTone, type Tone } from "./tone";
 import { buildHero, buildMorph, heroBox, showLetters, startOnScreen, summitOnScreen } from "./wordmark";
 
 /*
@@ -162,25 +161,6 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
   if (dots) overlay.append(dots.canvas);
   document.body.append(overlay);
 
-  // ---- sound ------------------------------------------------------------
-  let audio: AudioContext | null = null;
-  let tone: Tone | null = null;
-  if (request.sound) {
-    try {
-      audio = request.audio ?? new AudioContext({ latencyHint: "interactive" });
-      if (audio.state !== "running") void audio.resume().catch(() => {});
-      tone = startTone(audio, reduced);
-    } catch {
-      // No sound, then. The picture is not affected.
-      tone = null;
-    }
-  }
-  const whenHidden = () => {
-    if (!audio || audio.state === "closed") return;
-    // The picture pauses in a hidden tab; the sound must not run on without it.
-    void (document.hidden ? audio.suspend() : audio.resume()).catch(() => {});
-  };
-
   // ---- the end ----------------------------------------------------------
   let covered = false;
   const cover = () => {
@@ -234,22 +214,12 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
     () => {
       window.removeEventListener("resize", onResize);
       window.removeEventListener("keydown", onKey, true);
-      document.removeEventListener("visibilitychange", whenHidden);
-    },
-    () => {
-      const context = audio;
-      if (!context) return;
-      const silent = tone ? tone.stop(0.3) : Promise.resolve();
-      void silent.then(() => {
-        if (context.state !== "closed") void context.close().catch(() => {});
-      });
     },
     cover,
   );
 
   window.addEventListener("resize", onResize);
   window.addEventListener("keydown", onKey, true);
-  document.addEventListener("visibilitychange", whenHidden);
   gsap.ticker.add(tick);
 
   /**
@@ -271,7 +241,6 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
 
   /** No top bar to fly to: the whole intro simply fades away. */
   const fadeAway = (seconds: number) => {
-    void tone?.stop(seconds);
     gsap.to(overlay, { opacity: 0, duration: seconds, ease: "power1.inOut", onComplete: finish });
   };
 
@@ -323,7 +292,6 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
       scroller.style.overflowY = "hidden";
     }
 
-    void tone?.stop(0.9);
     const flight = gsap.timeline({ onComplete: finish });
     flight
       .to(hero.svg, { ...landing, duration: AT.end - AT.fly, ease: "power3.inOut" }, 0)
@@ -453,10 +421,9 @@ function stage(request: IntroRequest, undo: (() => void)[], finish: () => void):
       SWEEP_AT,
     );
 
-    // 6.0 to 6.8: hold. The sweep has lit every letter; the tone settles.
+    // 6.0 to 6.8: hold. The sweep has lit every letter.
     master.set(hero.base, { opacity: 1 }, AT.hold);
     master.set(hero.sweep, { attr: { visibility: "hidden" } }, AT.hold);
-    master.call(() => tone?.settle(), undefined, AT.hold);
 
     // 6.8 to 7.8: into the app.
     master.call(

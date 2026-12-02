@@ -21,7 +21,7 @@ import { people } from "@/lib/db/schema";
 /*
  * POST /api/enter { key } (PLAN.md section 7.1).
  *
- *   right key   200 { intro, sound } and the session cookie
+ *   right key   200 { intro } and the session cookie
  *   wrong key   401, empty body
  *   locked      429, empty body, Retry-After: seconds left
  *
@@ -52,7 +52,6 @@ export const POST = route({ access: "public", body: Body }, async ({ request, bo
       keyHash: people.keyHash,
       active: people.active,
       introSeenAt: people.introSeenAt,
-      soundOn: people.soundOn,
     })
     .from(people)
     .where(eq(people.keyHash, keyHash))
@@ -74,5 +73,5 @@ export const POST = route({ access: "public", body: Body }, async ({ request, bo
   await setSessionCookie(token);
   (await cookies()).set(FRESH_COOKIE, "1", cookieOptions(FRESH_MAX_AGE));
 
-  return json({ intro: person.introSeenAt === null, sound: person.soundOn });
+  return json({ intro: person.introSeenAt === null });
 });

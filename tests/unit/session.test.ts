@@ -104,18 +104,17 @@ describe("findPersonByToken", () => {
       name: "Ada",
       isAdmin: false,
       introSeenAt: null,
-      soundOn: false,
     });
   });
 
   test("the person carries their current settings, and never their key hash", async () => {
     const introSeenAt = new Date("2026-11-30T10:00:00.000Z");
-    const admin = await addAdmin({ name: "Grace", introSeenAt, soundOn: false });
+    const admin = await addAdmin({ name: "Grace", introSeenAt });
     const token = await createSession(admin.id);
 
     const found = await findPersonByToken(token);
 
-    expect(found).toEqual({ id: admin.id, name: "Grace", isAdmin: true, introSeenAt, soundOn: false });
+    expect(found).toEqual({ id: admin.id, name: "Grace", isAdmin: true, introSeenAt });
     expect(JSON.stringify(found)).not.toContain((await personRow(admin.id)).keyHash);
   });
 

@@ -79,13 +79,13 @@ beforeEach(async () => {
 });
 
 describe("the right key", () => {
-  test("answers 200 with { intro, sound } and nothing else", async () => {
+  test("answers 200 with { intro } and nothing else", async () => {
     const ada = await addPerson();
 
     const response = await enter(ada.key);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ intro: true, sound: false });
+    expect(await response.json()).toEqual({ intro: true });
     expect(response.headers.get("cache-control")).toBe("no-store");
   });
 
@@ -139,13 +139,7 @@ describe("the right key", () => {
   test("intro is false once the person has seen the intro", async () => {
     const ada = await addPerson({ introSeenAt: new Date("2026-11-30T10:00:00Z") });
 
-    expect(await (await enter(ada.key)).json()).toEqual({ intro: false, sound: false });
-  });
-
-  test("sound is true for a person who turned the sound on", async () => {
-    const ada = await addPerson({ soundOn: true });
-
-    expect(await (await enter(ada.key)).json()).toEqual({ intro: true, sound: true });
+    expect(await (await enter(ada.key)).json()).toEqual({ intro: false });
   });
 
   test("a generated key works in any accepted spelling", async () => {
@@ -600,7 +594,7 @@ describe("first boot (PLAN.md 8.9: if no admin exists, create one from OWNER_KEY
     const response = await enterOnNewServer(OWNER_KEY);
 
     expect(response.status).toBe(200);
-    expect(await response.json()).toEqual({ intro: true, sound: false });
+    expect(await response.json()).toEqual({ intro: true });
     const token = browser.cookies!.writtenCookie("ural_session")!.value;
     expect(await findPersonByToken(token)).toMatchObject({ isAdmin: true });
     expect(await testDb().select().from(people)).toHaveLength(1);

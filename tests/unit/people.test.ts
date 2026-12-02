@@ -94,7 +94,6 @@ describe("createPerson", () => {
       isAdmin: false,
       active: true,
       introSeenAt: null,
-      soundOn: false,
       lastSeenAt: null,
     });
     expect(await listPeople()).toEqual([person]);

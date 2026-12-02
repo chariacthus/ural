@@ -19,7 +19,6 @@ export type CurrentPerson = {
   name: string;
   isAdmin: boolean;
   introSeenAt: Date | null;
-  soundOn: boolean;
 };
 
 /** How stale "last seen" may get before we write it again. */
@@ -50,7 +49,6 @@ export async function findPersonByToken(token: string): Promise<CurrentPerson | 
       name: people.name,
       isAdmin: people.isAdmin,
       introSeenAt: people.introSeenAt,
-      soundOn: people.soundOn,
     })
     .from(sessions)
     .innerJoin(people, eq(people.id, sessions.personId))
@@ -78,7 +76,6 @@ export async function findPersonByToken(token: string): Promise<CurrentPerson | 
     name: row.name,
     isAdmin: row.isAdmin,
     introSeenAt: row.introSeenAt,
-    soundOn: row.soundOn,
   };
 }
 

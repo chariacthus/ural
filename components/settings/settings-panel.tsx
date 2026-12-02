@@ -3,34 +3,20 @@
 import { useState } from "react";
 import Link from "next/link";
 import { useApp } from "@/components/app/app-context";
-import { findAppParts, findAppWordmark, runIntro, unlockAudio } from "@/components/intro";
+import { findAppParts, findAppWordmark, runIntro } from "@/components/intro";
 import { sendJson } from "@/lib/client/api";
 
 /*
- * Settings (PLAN.md section 8.7): replay the intro, sound on or off, and
- * delete all my chats and memory, with a confirm step inside the app.
+ * Settings (PLAN.md section 8.7): replay the intro, and delete all my chats
+ * and memory, with a confirm step inside the app.
  */
 
 type Deleting = "idle" | "confirm" | "working" | "done" | "failed";
 
-export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
+export function SettingsPanel() {
   const { refreshChats } = useApp();
-  const [sound, setSound] = useState(soundOn);
-  const [soundFailed, setSoundFailed] = useState(false);
   const [playing, setPlaying] = useState(false);
   const [deleting, setDeleting] = useState<Deleting>("idle");
-
-  async function toggleSound() {
-    const next = !sound;
-    setSound(next);
-    setSoundFailed(false);
-    try {
-      await sendJson("/api/settings", "PATCH", { soundOn: next });
-    } catch {
-      setSound(!next);
-      setSoundFailed(true);
-    }
-  }
 
   function replay() {
     if (playing) return;
@@ -38,9 +24,6 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
     const intro = runIntro({
       field: null,
       length: 0,
-      sound,
-      // Made inside this click, so the browser lets the sound play.
-      audio: sound ? unlockAudio() : null,
       findTarget: findAppWordmark,
       findParts: findAppParts,
     });
@@ -60,33 +43,6 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
 
   return (
     <div className="mt-6 flex flex-col gap-3">
-      <section className="flex items-center gap-4 rounded-2xl bg-surface px-4 py-3">
-        <div className="min-w-0 flex-1">
-          <h2 id="sound-label" className="font-medium">
-            Sound
-          </h2>
-          <p className="text-sm text-muted">The low tone that plays with the intro.</p>
-          {soundFailed && (
-            <p role="alert" className="mt-1 text-sm text-danger">
-              That didn&apos;t save. Try again.
-            </p>
-          )}
-        </div>
-        <button
-          type="button"
-          role="switch"
-          aria-checked={sound}
-          aria-labelledby="sound-label"
-          onClick={() => void toggleSound()}
-          className={`hit-44 relative h-7 w-12 shrink-0 rounded-full transition-colors ${sound ? "bg-fg" : "bg-line-strong"}`}
-        >
-          <span
-            aria-hidden="true"
-            className={`absolute top-1 left-1 size-5 rounded-full transition-transform ${sound ? "translate-x-5 bg-canvas" : "bg-muted"}`}
-          />
-        </button>
-      </section>
-
       <section className="flex items-center gap-4 rounded-2xl bg-surface px-4 py-3">
         <div className="min-w-0 flex-1">
           <h2 className="font-medium">Intro</h2>

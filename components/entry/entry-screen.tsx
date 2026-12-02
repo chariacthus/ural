@@ -2,13 +2,7 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
-import {
-  findAppParts,
-  findAppWordmark,
-  releaseAudio,
-  runIntro,
-  unlockAudio,
-} from "@/components/intro";
+import { findAppParts, findAppWordmark, runIntro } from "@/components/intro";
 import { UralMark } from "@/components/logo";
 
 /*
@@ -54,8 +48,6 @@ function useIsLive(): boolean {
 export function EntryScreen({ lockedForSeconds }: Props) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  // Made in the click that sends the key, so the intro's sound is allowed to play.
-  const audioRef = useRef<AudioContext | null>(null);
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState(false);
   const [shake, setShake] = useState(false);
@@ -115,9 +107,6 @@ export function EntryScreen({ lockedForSeconds }: Props) {
     if (!key.trim()) return refuse();
 
     setBusy(true);
-    // Whether this person gets the intro is only known once the server has
-    // answered, and by then it is too late to ask the browser for sound.
-    audioRef.current ??= unlockAudio();
     let response: Response;
     try {
       response = await fetch("/api/enter", {
@@ -140,32 +129,22 @@ export function EntryScreen({ lockedForSeconds }: Props) {
     if (response.status >= 500) return stumble();
     if (!response.ok) return refuse();
 
-    const result = (await response.json().catch(() => ({}))) as {
-      intro?: boolean;
-      sound?: boolean;
-    };
-    const audio = audioRef.current;
-    audioRef.current = null;
+    const result = (await response.json().catch(() => ({}))) as { intro?: boolean };
     const input = inputRef.current;
 
     if (result.intro !== true || !input) {
-      releaseAudio(audio);
       router.refresh();
       return;
     }
 
     // The first entry: the intro (PLAN.md section 7.3). It covers the screen,
     // the app is put in underneath, and the intro ends inside it.
-    const sound = result.sound !== false;
-    if (!sound) releaseAudio(audio);
     const field = dotsRect(input);
     input.blur();
     input.style.color = "transparent"; // the intro draws the dots from here on
     const intro = runIntro({
       field,
       length: key.length,
-      sound,
-      audio: sound ? audio : null,
       onCovered: () => router.refresh(),
       findTarget: findAppWordmark,
       findParts: findAppParts,

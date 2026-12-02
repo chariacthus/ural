@@ -1,28 +1,16 @@
 import { ChatScreen, openApp, openSidebar, storedChats, storedMemories, storedMessages } from "./support/app";
-import { db, people } from "./support/db";
+import { people } from "./support/db";
 import { expect, test } from "./support/fixtures";
 
-/* Settings (PLAN.md section 8.7): sound, replay intro, delete all my chats and memory. */
-
-async function soundOn(): Promise<boolean> {
-  const { rows } = await db().query<{ sound_on: boolean }>(
-    "select sound_on from people where name = 'owner'",
-  );
-  return rows[0].sound_on;
-}
+/* Settings (PLAN.md section 8.7): replay intro, delete all my chats and memory. */
 
 test.describe("settings (PLAN.md 8.7)", () => {
-  test("the sound switch is off at first, and what it is set to is kept", async ({ page }) => {
+  test("there is no sound switch: the intro is silent", async ({ page }) => {
     await openApp(page, "/settings");
-    const sound = page.getByRole("switch", { name: "Sound" });
-    await expect(sound).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("button", { name: "Replay intro" })).toBeVisible();
 
-    await sound.click();
-
-    await expect(sound).toHaveAttribute("aria-checked", "true");
-    await expect.poll(soundOn).toBe(true);
-    await page.reload();
-    await expect(page.getByRole("switch", { name: "Sound" })).toHaveAttribute("aria-checked", "true");
+    await expect(page.getByRole("switch")).toHaveCount(0);
+    await expect(page.getByText(/sound/i)).toHaveCount(0);
   });
 
   test("Replay intro plays the intro again, and Escape ends it", async ({ page }) => {

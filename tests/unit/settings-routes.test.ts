@@ -2,7 +2,6 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { POST as INTRO_SEEN } from "@/app/api/intro-seen/route";
 import { DELETE as DELETE_MY_DATA } from "@/app/api/my-data/route";
-import { PATCH as SETTINGS } from "@/app/api/settings/route";
 import { chats, memories, messages } from "@/lib/db/schema";
 import { CookieJar } from "./helpers/cookies";
 import { emptyDatabase, testDb } from "./helpers/db";
@@ -10,8 +9,8 @@ import { addPerson, personRow, signIn } from "./helpers/people";
 import { apiRequest, noParams } from "./helpers/requests";
 
 /*
- * The routes behind Settings and the end of the intro (PLAN.md sections 7.3,
- * 8.7 and 10), called as functions with a real database.
+ * The routes behind "Delete all my chats and memory" and the end of the intro
+ * (PLAN.md sections 7.3, 8.7 and 10), called as functions with a real database.
  */
 
 const browser = vi.hoisted(() => ({ cookies: undefined as CookieJar | undefined }));
@@ -27,8 +26,6 @@ async function signedInAs(person: { id: string }): Promise<void> {
 
 const introSeen = (origin?: string | null) =>
   INTRO_SEEN(apiRequest("/api/intro-seen", { method: "POST", origin }), noParams());
-const changeSettings = (json: unknown) =>
-  SETTINGS(apiRequest("/api/settings", { method: "PATCH", json }), noParams());
 const deleteMyData = (origin?: string | null) =>
   DELETE_MY_DATA(apiRequest("/api/my-data", { method: "DELETE", origin }), noParams());
 
@@ -102,36 +99,6 @@ describe("POST /api/intro-seen", () => {
   });
 });
 
-describe("PATCH /api/settings", () => {
-  test("someone who is not signed in gets 401", async () => {
-    expect((await changeSettings({ soundOn: false })).status).toBe(401);
-  });
-
-  test("turns the sound on and off for the person who asks, and only for them", async () => {
-    const person = await addPerson();
-    const other = await addPerson();
-    await signedInAs(person);
-
-    expect((await changeSettings({ soundOn: true })).status).toBe(204);
-    expect((await personRow(person.id))?.soundOn).toBe(true);
-    expect((await personRow(other.id))?.soundOn).toBe(false);
-
-    expect((await changeSettings({ soundOn: false })).status).toBe(204);
-    expect((await personRow(person.id))?.soundOn).toBe(false);
-  });
-
-  test.each([[{}], [{ soundOn: "yes" }], [{ soundOn: 1 }], [null]])(
-    "a body of %j is refused and changes nothing",
-    async (body) => {
-      const person = await addPerson();
-      await signedInAs(person);
-
-      expect((await changeSettings(body)).status).toBe(400);
-      expect((await personRow(person.id))?.soundOn).toBe(false);
-    },
-  );
-});
-
 describe("DELETE /api/my-data", () => {
   test("someone who is not signed in gets 401", async () => {
     expect((await deleteMyData()).status).toBe(401);
@@ -169,7 +136,7 @@ describe("DELETE /api/my-data", () => {
     await deleteMyData();
 
     expect(await personRow(person.id)).toMatchObject({ id: person.id, active: true });
-    expect((await changeSettings({ soundOn: false })).status).toBe(204);
+    expect((await introSeen()).status).toBe(204);
   });
 
   test("can be asked twice", async () => {

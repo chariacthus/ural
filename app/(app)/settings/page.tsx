@@ -17,7 +17,7 @@ async function Settings() {
   return (
     <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
       <h1 className="text-base font-semibold">Settings</h1>
-      <SettingsPanel soundOn={person.soundOn} />
+      <SettingsPanel />
     </main>
   );
 }

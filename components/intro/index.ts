@@ -1,6 +1,6 @@
 /*
  * The intro (PLAN.md section 7.3). This file is all that the rest of the app
- * imports: it is tiny, and the real thing (GSAP, the scene, the sound) is a
+ * imports: it is tiny, and the real thing (GSAP and the scene) is a
  * separate chunk fetched only when an intro is about to play.
  *
  * The intro never blocks entry: if it cannot load or fails half-way, the
@@ -15,13 +15,6 @@ export type IntroRequest = {
   field: { left: number; top: number; width: number; height: number } | null;
   /** How many characters were typed: that many dots break into light. */
   length: number;
-  /** Whether to play sound. */
-  sound: boolean;
-  /**
-   * An AudioContext made inside the click that started this (see
-   * `unlockAudio`), so that the browser allows sound. The intro closes it.
-   */
-  audio?: AudioContext | null;
   /**
    * Called exactly once: when the screen is completely black, so the page
    * underneath can be replaced unseen, or at the latest when the intro ends.
@@ -45,26 +38,6 @@ export type IntroHandle = {
   /** Jumps to the end at once. */
   cancel: () => void;
 };
-
-/**
- * Makes an AudioContext that is allowed to play. Call it synchronously in
- * the click or key press that leads to the intro, before anything is
- * awaited: Safari only lets sound start from inside that moment.
- */
-export function unlockAudio(): AudioContext | null {
-  try {
-    const context = new AudioContext({ latencyHint: "interactive" });
-    if (context.state !== "running") void context.resume().catch(() => {});
-    return context;
-  } catch {
-    return null;
-  }
-}
-
-/** Lets go of an AudioContext that will not be used after all. */
-export function releaseAudio(context: AudioContext | null | undefined): void {
-  if (context && context.state !== "closed") void context.close().catch(() => {});
-}
 
 function visible(selector: string): Element | null {
   for (const element of document.querySelectorAll(selector)) {
@@ -112,7 +85,6 @@ export function runIntro(request: IntroRequest): IntroHandle {
       // Could not load or start: carry on without the intro.
     } finally {
       onCovered();
-      releaseAudio(request.audio);
     }
   })();
 

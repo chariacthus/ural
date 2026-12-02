@@ -86,7 +86,7 @@ test.describe("the schema the migrations create (PLAN.md section 5)", () => {
     await expect(db().query(insert, ["two"])).rejects.toMatchObject({ code: "23505" });
   });
 
-  test("a new person is on, not an admin, has sound on and has not seen the intro", async () => {
+  test("a new person is on, not an admin, and has not seen the intro", async () => {
     const { rows } = await db().query(
       `insert into people (name, key_hash) values ('new', 'new-hash')
        returning is_admin, active, sound_on, intro_seen_at`,

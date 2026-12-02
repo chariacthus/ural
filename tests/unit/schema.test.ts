@@ -103,7 +103,7 @@ describe("the migrated database has the tables and columns of PLAN.md section 5"
     );
   });
 
-  test("the defaults are the plan's: sound on, private mode off, a new person is on and not an admin", async () => {
+  test("the defaults: sound off (no longer used), private mode off, a new person is on and not an admin", async () => {
     const fallback = async (table: string, name: string) =>
       (await migratedColumns()).find((column) => column.table === table && column.name === name)
         ?.fallback;

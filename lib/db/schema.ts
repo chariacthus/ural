@@ -29,7 +29,8 @@ export const people = pgTable("people", {
   isAdmin: boolean("is_admin").notNull().default(false),
   active: boolean("active").notNull().default(true),
   introSeenAt: timestamp("intro_seen_at", { withTimezone: true }),
-  // Off unless the person turns it on in Settings (the owner's choice, 2 December 2026).
+  // No longer used: the intro has no sound (the owner's choice, 2 December 2026).
+  // The column stays so that no migration has to delete anything.
   soundOn: boolean("sound_on").notNull().default(false),
   createdAt: createdAt(),
   /** Null until the person has entered for the first time. */

@@ -281,7 +281,7 @@ describe("the happy path", () => {
       request,
       params: { id: "42" },
       body: { name: "new name" },
-      person: { id: ada.id, name: "Ada", isAdmin: false, introSeenAt: null, soundOn: false },
+      person: { id: ada.id, name: "Ada", isAdmin: false, introSeenAt: null },
     });
   });
 
