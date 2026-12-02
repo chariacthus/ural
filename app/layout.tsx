@@ -16,6 +16,8 @@ export const metadata: Metadata = {
   title: "ural",
   applicationName: "ural",
   robots: { index: false, follow: false },
+  // Do not tell sites opened from here where the visitor came from.
+  referrer: "same-origin",
   icons: {
     icon: [
       { url: "/ural-icon.svg", type: "image/svg+xml" },
