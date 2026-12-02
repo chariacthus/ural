@@ -1,0 +1,119 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+
+export const metadata: Metadata = { title: "about and privacy · ural" };
+
+/*
+ * About and privacy (PLAN.md section 12). Plain language, and only claims
+ * that are true of how the site is built: if the code changes what is stored
+ * or who processes it, this page changes with it.
+ */
+export default function AboutPage() {
+  return (
+    <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
+      <p className="text-sm text-muted">
+        <Link href="/settings" className="underline underline-offset-4 hover:text-fg">
+          Settings
+        </Link>
+      </p>
+      <h1 className="mt-2 text-base font-semibold">About and privacy</h1>
+      <p className="mt-3 text-muted">
+        ural is a private chat site run by its owner for themselves and their friends. It uses
+        free AI models only. This page says what happens to what you type.
+      </p>
+
+      <Section title="What is stored">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>Your name, as the owner entered it.</li>
+          <li>
+            Your key, but only as a scrambled fingerprint (a hash). The key itself is not kept
+            and cannot be read back.
+          </li>
+          <li>Your chats: the messages you type and ural&apos;s answers.</li>
+          <li>Your memory: the short facts ural keeps about you.</li>
+          <li>When you were last active, and whether you have seen the intro.</li>
+        </ul>
+        <p className="mt-3">All of it is stored in a database in Frankfurt, Germany.</p>
+      </Section>
+
+      <Section title="What is not stored">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            Files and images you attach. They are read in your browser and sent with that one
+            message. Only the file&apos;s name and type are kept with the message.
+          </li>
+          <li>Voice audio. Speech is turned into text on your own device and never leaves it.</li>
+          <li>
+            Your IP address and your location. Your country is used for a single request, to
+            give the right emergency number, and then forgotten. To limit wrong keys on the
+            entry screen, a scrambled fingerprint of an address is kept for a short time, never
+            the address.
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Who processes your messages">
+        <ul className="list-disc space-y-2 pl-5">
+          <li>
+            <strong className="font-semibold text-fg">OpenRouter and the model&apos;s provider.</strong>{" "}
+            Each message, with recent messages from the same chat and your memory, is sent to
+            OpenRouter, which passes it to the company running the model that answers.
+          </li>
+          <li>
+            <strong className="font-semibold text-fg">Tavily.</strong> When an answer uses the
+            web, your message is sent to Tavily as the search query.
+          </li>
+          <li>
+            <strong className="font-semibold text-fg">Vercel</strong> hosts the site. It keeps
+            technical request logs (time, address of the page, status, browser type and IP
+            address) for a short time. ural never writes message contents to logs.
+          </li>
+          <li>
+            <strong className="font-semibold text-fg">Neon</strong> runs the database.
+          </li>
+        </ul>
+      </Section>
+
+      <Section title="Private mode">
+        <p>
+          Private mode is a switch on each chat, and it is off by default. When it is off, some
+          providers of free models may store your messages or use them to train their models.
+          When it is on, ural only uses providers that promise to keep nothing. Few free models
+          offer that, so in private mode ural may tell you that no model is available.
+        </p>
+      </Section>
+
+      <Section title="The owner">
+        <p>
+          The person who runs this site manages the database, so they are technically able to
+          read chats and memory stored in it.
+        </p>
+      </Section>
+
+      <Section title="Deleting your data">
+        <p>
+          Go to{" "}
+          <Link href="/settings" className="underline underline-offset-4 hover:text-fg">
+            Settings
+          </Link>{" "}
+          and choose &ldquo;Delete all my chats and memory&rdquo;. They are removed from the
+          database at once. You can also delete a single chat from the sidebar, or a single
+          memory on the Memory page.
+        </p>
+      </Section>
+
+      <Section title="What ural does not do">
+        <p>No analytics, no trackers, no ads, and nothing in your browser talks to anyone but this site.</p>
+      </Section>
+    </main>
+  );
+}
+
+function Section({ title, children }: { title: string; children: React.ReactNode }) {
+  return (
+    <section className="mt-8">
+      <h2 className="text-base font-semibold">{title}</h2>
+      <div className="mt-3 text-[15px] leading-relaxed text-muted">{children}</div>
+    </section>
+  );
+}

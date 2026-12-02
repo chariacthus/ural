@@ -6,6 +6,8 @@ import "./globals.css";
 // so the browser never contacts Google.
 const inter = Inter({
   subsets: ["latin"],
+  // Real italics, for emphasis in answers (the default is upright only).
+  style: ["normal", "italic"],
   variable: "--font-inter",
   display: "swap",
 });

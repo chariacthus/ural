@@ -20,6 +20,10 @@
   --font-sans:
     var(--font-inter), ui-sans-serif, system-ui, -apple-system, "Segoe UI",
     sans-serif;
+  /* Code uses the device's own monospace font: nothing extra to download. */
+  --font-mono:
+    ui-monospace, "SF Mono", SFMono-Regular, Menlo, Consolas, "Liberation Mono",
+    monospace;
 }
 
 :root {
@@ -38,11 +42,44 @@ body {
   line-height: 1.5;
 }
 
-/* In the base layer so a component can replace it with its own focus style. */
+/* In the base layer so a component can replace any of it with utilities. */
 @layer base {
   :focus-visible {
     outline: 2px solid var(--color-fg);
     outline-offset: 2px;
+  }
+
+  button:not(:disabled),
+  [role="button"]:not([aria-disabled="true"]) {
+    cursor: pointer;
+  }
+
+  ::selection {
+    background: color-mix(in srgb, var(--color-fg) 28%, transparent);
+  }
+
+  /* Thin, dark scrollbars that match the theme. */
+  * {
+    scrollbar-color: var(--color-line-strong) transparent;
+    scrollbar-width: thin;
+  }
+}
+
+/*
+ * An invisible touch target of at least 44px around a control that looks
+ * smaller (PLAN.md section 6). The control keeps its visual size.
+ */
+@utility hit-44 {
+  position: relative;
+
+  &::after {
+    content: "";
+    position: absolute;
+    top: 50%;
+    left: 50%;
+    width: max(100%, 44px);
+    height: max(100%, 44px);
+    transform: translate(-50%, -50%);
   }
 }
 

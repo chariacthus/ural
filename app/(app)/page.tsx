@@ -1,8 +1,6 @@
-// The home of the app. The chat itself arrives with milestone 2.
+import { NewChat } from "@/components/chat/new-chat";
+
+/** The home of the app: an empty chat, ready for the first message. */
 export default function Home() {
-  return (
-    <main className="flex flex-1 items-center justify-center p-8">
-      <p className="text-muted">The chat arrives with the next milestone.</p>
-    </main>
-  );
+  return <NewChat />;
 }

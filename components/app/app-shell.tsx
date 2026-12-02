@@ -1,18 +1,17 @@
+"use client";
+
 import type { ReactNode } from "react";
 import Link from "next/link";
 import { UralWordmark } from "@/components/logo";
+import { useApp } from "./app-context";
 
 /*
  * The frame around every page inside the app. For now it is only the top
  * bar; the sidebar, search and counter arrive with the chat (milestone 2).
  */
 
-type Props = {
-  person: { name: string; isAdmin: boolean };
-  children: ReactNode;
-};
-
-export function AppShell({ person, children }: Props) {
+export function AppShell({ children }: { children: ReactNode }) {
+  const { person } = useApp();
   const initial = person.name.trim().charAt(0).toUpperCase() || "?";
 
   return (
