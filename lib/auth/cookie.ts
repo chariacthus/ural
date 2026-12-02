@@ -16,6 +16,14 @@ export const SESSION_MAX_AGE = 400 * 24 * 60 * 60;
 export const FRESH_COOKIE = "ural_fresh";
 export const FRESH_MAX_AGE = 24 * 60 * 60;
 
+/**
+ * Set while entry is locked for this browser: the time the lock ends, in
+ * seconds since 1970. It only lets the entry screen draw its draining line
+ * after a reload without asking the database; the lock itself is enforced
+ * on the server whatever this cookie says.
+ */
+export const WAIT_COOKIE = "ural_wait";
+
 export function cookieOptions(maxAge: number) {
   return {
     httpOnly: true,

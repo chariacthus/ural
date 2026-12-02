@@ -12,6 +12,21 @@ if (!url) {
   process.exit(0);
 }
 
+const ownerKey = process.env.OWNER_KEY ?? "";
+if (ownerKey && ownerKey.trim().length < 12) {
+  console.warn("[ural] OWNER_KEY is shorter than 12 characters. The site will refuse to create the admin from it.");
+}
+
 console.log("[ural] Applying database migrations.");
 const result = spawnSync("npx", ["drizzle-kit", "migrate"], { stdio: "inherit" });
+
+if (result.status !== 0) {
+  console.error(
+    [
+      "[ural] The database migrations failed, so the build was stopped.",
+      "[ural] Usual causes: the Neon database is not connected to this Vercel project for this",
+      "[ural] environment (Production or Preview), or its connection string is wrong.",
+    ].join("\n"),
+  );
+}
 process.exit(result.status ?? 1);

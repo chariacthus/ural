@@ -1,0 +1,30 @@
+import "server-only";
+import { cookies } from "next/headers";
+import { cookieOptions, WAIT_COOKIE } from "./cookie";
+import { LOCK_SECONDS } from "./rate-limit";
+
+/*
+ * The entry screen shows a line that drains while entry is locked, also
+ * after a reload. Rather than ask the database on every visit by someone who
+ * is not signed in, the end of the lock travels in a cookie. It is a hint for
+ * drawing only: POST /api/enter enforces the real lock.
+ */
+
+/** Remembers in the browser that entry is locked for `seconds` more. */
+export async function rememberLock(seconds: number): Promise<void> {
+  const until = Math.floor(Date.now() / 1000) + seconds;
+  (await cookies()).set(WAIT_COOKIE, String(until), cookieOptions(seconds));
+}
+
+export async function forgetLock(): Promise<void> {
+  const store = await cookies();
+  if (store.has(WAIT_COOKIE)) store.delete(WAIT_COOKIE);
+}
+
+/** Seconds of lockout left according to the browser's hint; 0 when none. */
+export async function lockSecondsLeft(): Promise<number> {
+  const until = Number((await cookies()).get(WAIT_COOKIE)?.value);
+  if (!Number.isFinite(until)) return 0;
+  const left = Math.ceil(until - Date.now() / 1000);
+  return Math.min(LOCK_SECONDS, Math.max(0, left));
+}

@@ -16,6 +16,10 @@ import {
  * day has passed, so this runs at most once a day per browser and never
  * touches the database.
  *
+ * It only runs on API requests. The app makes one on every page load, and
+ * API responses are never cached or shared, so the renewed cookie can not
+ * end up attached to a cacheable page or file.
+ *
  * This is not where access is decided. Renewing the cookie of a session that
  * has been revoked does nothing: the server still refuses the token.
  */
@@ -35,7 +39,7 @@ export function proxy(request: NextRequest) {
 export const config = {
   matcher: [
     {
-      source: "/((?!_next/static|_next/image).*)",
+      source: "/api/:path*",
       has: [{ type: "cookie", key: "ural_session" }],
       missing: [{ type: "cookie", key: "ural_fresh" }],
     },

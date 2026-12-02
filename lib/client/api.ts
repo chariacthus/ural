@@ -22,9 +22,11 @@ function sessionEnded(): never {
 }
 
 async function check(response: Response): Promise<Response> {
+  if (response.ok) return response;
+  // Nothing will read this body: let go of the connection.
+  void response.body?.cancel().catch(() => {});
   if (response.status === 401) sessionEnded();
-  if (!response.ok) throw new ApiError(response.status);
-  return response;
+  throw new ApiError(response.status);
 }
 
 export async function getJson<T>(url: string, signal?: AbortSignal): Promise<T> {

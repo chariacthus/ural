@@ -69,9 +69,10 @@ export type ChangeResult =
   | { ok: false; reason: "not-found" | "is-admin" };
 
 /**
- * Renames a person or turns them on or off. Turning someone off also ends
- * all their sessions, so they are logged out at once. Admins cannot be
- * turned off: the site must always have someone who can manage it.
+ * Renames a person or turns them on or off. Turning someone off ends all
+ * their sessions, so they are logged out at once, and those sessions stay
+ * dead if the person is turned on again. Admins cannot be turned off: the
+ * site must always have someone who can manage it.
  */
 export async function changePerson(id: string, change: PersonChange): Promise<ChangeResult> {
   const db = getDb();
@@ -85,10 +86,15 @@ export async function changePerson(id: string, change: PersonChange): Promise<Ch
   if (change.active !== undefined) set.active = change.active;
   if (Object.keys(set).length === 0) return { ok: true, person: present(existing) };
 
+  // Sessions end BEFORE the switch moves. Turning a person off logs them out
+  // everywhere; turning them back on must never revive a session that an
+  // earlier, half-finished change left behind.
+  const turningOff = change.active === false;
+  const turningOn = change.active === true && !existing.active;
+  if (turningOff || turningOn) await revokeSessions(id);
+
   const [row] = await db.update(people).set(set).where(eq(people.id, id)).returning(columns);
   if (!row) return { ok: false, reason: "not-found" };
-
-  if (change.active === false) await revokeSessions(id);
 
   return { ok: true, person: present(row) };
 }

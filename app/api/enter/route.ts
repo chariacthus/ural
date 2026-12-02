@@ -5,12 +5,14 @@ import { clientIp } from "@/lib/api/client-ip";
 import { empty, json, route } from "@/lib/api/route";
 import { cookieOptions, FRESH_COOKIE, FRESH_MAX_AGE } from "@/lib/auth/cookie";
 import { hashIp, hashKey, safeEqualHex } from "@/lib/auth/keys";
+import { forgetLock, rememberLock } from "@/lib/auth/lock-hint";
 import { ensureOwner } from "@/lib/auth/owner";
 import {
-  clearFailures,
   forgetOldAttempts,
-  lockedForSeconds,
-  recordFailure,
+  LOCK_SECONDS,
+  mayCheckKey,
+  releaseAttempt,
+  reserveAttempt,
 } from "@/lib/auth/rate-limit";
 import { createSession, setSessionCookie } from "@/lib/auth/session";
 import { getDb } from "@/lib/db";
@@ -28,15 +30,18 @@ import { people } from "@/lib/db/schema";
 
 const Body = z.object({ key: z.string().min(1).max(200) });
 
-function locked(seconds: number): Response {
-  return empty(429, { "retry-after": String(seconds) });
+async function locked(seconds: number): Promise<Response> {
+  const left = seconds > 0 ? seconds : LOCK_SECONDS;
+  await rememberLock(left);
+  return empty(429, { "retry-after": String(left) });
 }
 
 export const POST = route({ access: "public", body: Body }, async ({ request, body }) => {
   const ipHash = hashIp(clientIp(request.headers));
 
-  const lock = await lockedForSeconds(ipHash);
-  if (lock > 0) return locked(lock);
+  // Count first: this one statement decides whether the key gets looked at.
+  const attempt = await reserveAttempt(ipHash);
+  if (!mayCheckKey(attempt)) return locked(attempt.lockSeconds);
 
   await ensureOwner();
 
@@ -54,13 +59,14 @@ export const POST = route({ access: "public", body: Body }, async ({ request, bo
     .limit(1);
 
   if (!person || !person.active || !safeEqualHex(person.keyHash, keyHash)) {
-    const newLock = await recordFailure(ipHash);
-    // Now and then, tidy away attempt records that no longer matter.
-    if (newLock > 0) await forgetOldAttempts();
-    return newLock > 0 ? locked(newLock) : empty(401);
+    if (attempt.lockSeconds === 0) return empty(401);
+    // This was the fifth wrong key. Use the moment to tidy away old records.
+    await forgetOldAttempts();
+    return locked(attempt.lockSeconds);
   }
 
-  await clearFailures(ipHash);
+  await releaseAttempt(ipHash);
+  await forgetLock();
 
   const token = await createSession(person.id);
   await setSessionCookie(token);

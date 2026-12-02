@@ -1,7 +1,6 @@
-import type { Metadata } from "next";
+import { Suspense } from "react";
 import Link from "next/link";
-
-export const metadata: Metadata = { title: "about and privacy · ural" };
+import { SignedIn } from "@/components/app/signed-in";
 
 /*
  * About and privacy (PLAN.md section 12). Plain language, and only claims
@@ -9,6 +8,16 @@ export const metadata: Metadata = { title: "about and privacy · ural" };
  * or who processes it, this page changes with it.
  */
 export default function AboutPage() {
+  return (
+    <Suspense fallback={null}>
+      <SignedIn>
+        <About />
+      </SignedIn>
+    </Suspense>
+  );
+}
+
+function About() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
       <p className="text-sm text-muted">

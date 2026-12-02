@@ -143,7 +143,7 @@ export function MenuItem({
       role={selected === undefined ? "menuitem" : "menuitemradio"}
       aria-checked={selected}
       {...props}
-      className={`flex min-h-11 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-raised disabled:opacity-40 sm:min-h-10 ${
+      className={`flex min-h-10 w-full items-center gap-3 rounded-lg px-3 text-left text-sm hover:bg-raised disabled:opacity-40 pointer-coarse:min-h-11 ${
         danger ? "text-danger" : "text-fg"
       } ${selected ? "bg-raised" : ""} ${className}`}
     >

@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { z } from "zod";
 import { ChatView } from "@/components/chat/chat-view";
-import { requirePerson } from "@/lib/auth/guards";
+import { getPerson } from "@/lib/auth/guards";
 import { getChatWithMessages } from "@/lib/chat/store";
 
 const ChatId = z.uuid();
@@ -17,7 +17,9 @@ export default function ChatPage({ params }: PageProps<"/c/[id]">) {
 }
 
 async function SavedChat({ params }: Pick<PageProps<"/c/[id]">, "params">) {
-  const person = await requirePerson();
+  const person = await getPerson();
+  if (!person) return null;
+
   const { id } = await params;
   if (!ChatId.safeParse(id).success) notFound();
 

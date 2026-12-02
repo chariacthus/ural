@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useRef, useState, type FormEvent } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
 import { UralMark } from "@/components/logo";
 
@@ -31,6 +31,15 @@ type Props = {
   onEntered?: (entered: Entered) => void;
 };
 
+/** False in the server-rendered page, true once this component is live in the browser. */
+function useIsLive(): boolean {
+  return useSyncExternalStore(
+    () => () => {},
+    () => true,
+    () => false,
+  );
+}
+
 export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -39,6 +48,13 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
   const [wrong, setWrong] = useState(false);
   const [shake, setShake] = useState(false);
   const [lock, setLock] = useState(Math.max(0, lockedForSeconds));
+
+  // Until the page's script is running, the form would be sent by the browser
+  // itself, which puts the key in the address. So the field stays switched
+  // off until then (and the form is a POST, so even that could not happen).
+  const live = useIsLive();
+  const locked = lock > 0;
+  const usable = live && !locked;
 
   // Unlock when the lock runs out.
   useEffect(() => {
@@ -60,12 +76,12 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
     return () => clearTimeout(timer);
   }, [shake]);
 
-  // Give the field back to the person as soon as it is usable again.
-  const locked = lock > 0;
+  // Give the field to the person as soon as it can be used.
   useEffect(() => {
-    if (!locked && !busy) inputRef.current?.focus();
-  }, [locked, busy]);
+    if (usable && !busy) inputRef.current?.focus();
+  }, [usable, busy]);
 
+  /** A wrong key: red edge, shake, and the field is emptied. */
   function refuse() {
     setBusy(false);
     setWrong(true);
@@ -73,9 +89,15 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
     if (inputRef.current) inputRef.current.value = "";
   }
 
+  /** The server could not be reached: shake, but keep what was typed. */
+  function stumble() {
+    setBusy(false);
+    setShake(true);
+  }
+
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    if (busy || locked) return;
+    if (busy || !usable) return;
 
     const key = inputRef.current?.value ?? "";
     if (!key.trim()) return refuse();
@@ -89,7 +111,7 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
         body: JSON.stringify({ key }),
       });
     } catch {
-      return refuse();
+      return stumble();
     }
 
     if (response.status === 429) {
@@ -100,6 +122,7 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
       return;
     }
 
+    if (response.status >= 500) return stumble();
     if (!response.ok) return refuse();
 
     const result = (await response.json().catch(() => ({}))) as {
@@ -120,7 +143,7 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
     <main className="flex min-h-dvh flex-1 flex-col items-center justify-center bg-black px-6">
       <UralMark className="h-10 w-auto text-fg" />
 
-      <form onSubmit={submit} className="mt-10 w-[280px] max-w-full" noValidate>
+      <form onSubmit={submit} method="post" className="mt-10 w-[280px] max-w-full" noValidate>
         <div
           ref={fieldRef}
           data-wrong={wrong || undefined}
@@ -139,15 +162,14 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
             autoCorrect="off"
             spellCheck={false}
             enterKeyHint="go"
-            autoFocus
-            disabled={locked}
+            disabled={!usable}
             maxLength={200}
-            className="h-full min-w-0 flex-1 bg-transparent text-[15px] text-fg outline-none placeholder:text-muted disabled:opacity-40"
+            className="h-full min-w-0 flex-1 bg-transparent text-base text-fg outline-none placeholder:text-muted disabled:opacity-40"
           />
           <button
             type="submit"
             aria-label="enter"
-            disabled={locked || busy}
+            disabled={!usable || busy}
             className="flex size-11 shrink-0 items-center justify-center rounded-full text-fg transition-opacity disabled:opacity-30"
           >
             <span className="flex size-8 items-center justify-center rounded-full bg-raised">
