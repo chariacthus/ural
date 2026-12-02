@@ -38,7 +38,55 @@ body {
   line-height: 1.5;
 }
 
-:focus-visible {
-  outline: 2px solid var(--color-fg);
-  outline-offset: 2px;
+/* In the base layer so a component can replace it with its own focus style. */
+@layer base {
+  :focus-visible {
+    outline: 2px solid var(--color-fg);
+    outline-offset: 2px;
+  }
+}
+
+/* Entry screen: a wrong key shakes the field about 6px for 300ms. */
+@keyframes entry-shake {
+  0%,
+  100% {
+    transform: translateX(0);
+  }
+  20% {
+    transform: translateX(-6px);
+  }
+  40% {
+    transform: translateX(6px);
+  }
+  60% {
+    transform: translateX(-4px);
+  }
+  80% {
+    transform: translateX(3px);
+  }
+}
+
+.entry-field[data-shake] {
+  animation: entry-shake 300ms ease-in-out;
+}
+
+/* Entry screen: while locked, a thin line drains over the time left. */
+@keyframes entry-drain {
+  from {
+    transform: scaleX(var(--drain-from, 1));
+  }
+  to {
+    transform: scaleX(0);
+  }
+}
+
+.entry-drain {
+  transform-origin: left center;
+  animation: entry-drain linear forwards;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .entry-field[data-shake] {
+    animation: none;
+  }
 }

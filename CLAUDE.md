@@ -17,10 +17,36 @@ broken:
 - Only free OpenRouter models are ever requested.
 - No analytics, trackers, or third-party requests from the browser.
 
+## How the code is put together
+
+- **API routes** are built with `route()` from `lib/api/route.ts`. It checks
+  the Origin header, the session (`access: "public" | "person" | "admin"`)
+  and the zod body schema, in that order. Do not write a bare handler. A
+  `route.ts` file may only export HTTP methods and `maxDuration`.
+- **Database**: `getDb()` from `lib/db`, schema in `lib/db/schema.ts`. Use the
+  query builder and write every operation as one SQL statement. No
+  transactions, `batch` or raw `execute`: production uses Neon's HTTP driver,
+  which has none, while local tests use node-postgres. Schema changes need a
+  migration: `npm run db:generate`.
+- **Server-only code** starts with `import "server-only"`. Environment
+  variables are read through `lib/env.ts`, never at module top level.
+- **Sessions**: `getCurrentPerson()` (`lib/auth/session.ts`); pages use
+  `requirePerson()` / `requireAdmin()` (`lib/auth/guards.ts`). Every page and
+  route checks access itself; the layout is not a security boundary.
+- **Cache Components are on** (`next.config.ts`). Anything that reads cookies,
+  headers, params or the database must be inside `<Suspense>`: the app layout
+  has one, and each page that loads data needs its own. The route segment
+  exports `dynamic`, `runtime` and `revalidate` are build errors here.
+  `Date.now()` and `Math.random()` are only allowed after an awaited request
+  API.
+- **Logo**: `components/logo.tsx`; the originals are in `logo/`.
+
 ## Working here
 
-- Check: `npm run lint`, `npm run typecheck`, `npm run build`.
-- The logo is `components/logo.tsx`; the originals are in `logo/`.
+- Check: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`,
+  `npm run test:e2e`.
+- Local database: `scripts/local-db.sh start` (Postgres on port 54330), then
+  `npm run db:migrate`. `.env.local` holds local-only values.
 - Keep `README.md` current (status table, how to run, env vars, deploy).
 - Commit with the repo owner as author, or Vercel Hobby will not deploy the
   commit from a private repo:
