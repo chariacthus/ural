@@ -1,4 +1,4 @@
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from "vitest";
 import { answerEvents, type AnswerInput } from "@/lib/chat/answer";
 import type { StreamEvent } from "@/lib/chat/contract";
 import { PLAN_MARK, planMessages, readPlan } from "@/lib/search/plan";
@@ -170,6 +170,59 @@ describe("what is searched for", () => {
     const seen = await ask("cant you do that [[plan-down]]", { history: FOOTBALL });
     expect(seen.queries).toEqual([]);
     expect(seen.answered).toBe(true);
+  });
+
+  it("the model itself asks for a search when no rule saw the need", async () => {
+    const seen = await ask("where is liverpool in the league [[search:Liverpool Premier League position]]", {
+      history: [
+        { role: "user", content: "hey" },
+        { role: "assistant", content: "hey" },
+      ],
+    });
+    expect(seen.queries).toEqual(["Liverpool Premier League position"]);
+    expect(seen.queryRequests).toBe(0);
+    expect(seen.sources).toBe(true);
+    expect(seen.answered).toBe(true);
+    // What is shown is the answer given with the results, never the request for them.
+    expect(seen.reply).toContain("Mock answer");
+    expect(seen.reply).not.toContain("search>");
+  });
+
+  it("words around the request are kept apart from the answer, and the tag never shows", async () => {
+    const seen = await ask("where is liverpool in the league [[search-wordy:Liverpool position]]");
+    expect(seen.queries).toEqual(["Liverpool position"]);
+    expect(seen.reply).toMatch(/^Let me look that up\.\n\n\*\*Mock answer\.\*\*/);
+    expect(seen.reply).not.toContain("search>");
+    expect(seen.reply).not.toContain("One moment.");
+  });
+
+  it("is not told how to ask where it may not search: private mode, an emergency, no search service", async () => {
+    const wish = "[[search:something]]";
+    const privateChat = { id: "c1", title: "t", privateMode: true, updatedAt: new Date().toISOString() };
+    const inPrivate = await ask(`where is liverpool in the league ${wish}`, { chat: privateChat });
+    expect(inPrivate.queries).toEqual([]);
+    expect(inPrivate.reply).toContain("Mock answer");
+
+    const emergency = await ask(`my friend is not breathing ${wish}`);
+    expect(emergency.queries).toEqual([]);
+    expect(emergency.reply).toContain("Mock answer");
+
+    vi.stubEnv("TAVILY_API_KEY", "");
+    const noService = await ask(`where is liverpool in the league ${wish}`);
+    expect(noService.queries).toEqual([]);
+    expect(noService.reply).toContain("Mock answer");
+  });
+
+  it("a question about now in a conversation gets its query from the conversation", async () => {
+    const seen = await ask("now in 2026?", {
+      history: [
+        { role: "user", content: "where is liverpool in the league" },
+        { role: "assistant", content: "Liverpool are top of the Premier League." },
+      ],
+    });
+    expect(seen.queryRequests).toBe(1);
+    expect(seen.queries).toHaveLength(1);
+    expect(seen.queries[0]).toContain("where is liverpool in the league");
   });
 
   it("an ordinary question and an emergency are not searched", async () => {

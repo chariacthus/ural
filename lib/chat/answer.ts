@@ -2,10 +2,16 @@ import "server-only";
 import { createTagStripper } from "@/lib/memory/tags";
 import { classifyMessage, pickModels } from "@/lib/models";
 import { getDailyUsage, getFreeModels, knownDailyUsage, streamCompletion } from "@/lib/openrouter";
-import { formatWebResults } from "@/lib/prompt";
-import { toSources, webSearch } from "@/lib/search/tavily";
-import { writeSearchQuery } from "@/lib/search/plan";
-import { fallbackQuery, leansOnConversation, searchNeed, searchQuery } from "@/lib/search/trigger";
+import { formatNoWebResults, formatWebResults, SEARCH_INVITE } from "@/lib/prompt";
+import { toSources, webSearch, webSearchAvailable } from "@/lib/search/tavily";
+import { readPlan, writeSearchQuery } from "@/lib/search/plan";
+import {
+  fallbackQuery,
+  leansOnConversation,
+  looksLikeEmergency,
+  searchNeed,
+  searchQuery,
+} from "@/lib/search/trigger";
 import type { Attachment, ChatErrorCode, ChatSummary, StreamEvent } from "./contract";
 import { logChatFailure } from "./log";
 import { buildModelMessages } from "./model-messages";
@@ -77,23 +83,27 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
     yield failed(pick.problem);
     return;
   }
+  const models = pick.models;
 
-  // The web (PLAN.md section 8.3). ural decides by itself: a message about
-  // something current is searched, and so is a follow-up to one. Never for
-  // an emergency, which is answered at once.
+  // The web (PLAN.md section 8.3). ural decides by itself, in two ways.
+  // First, here: a message that is plainly about something current is
+  // searched before the model is asked. Never for an emergency, which is
+  // answered at once.
   let web = "";
+  let searched = false;
   const need = searchNeed({ text, webRequested: input.webRequested, history: input.history, privateMode });
   if (need !== "no") {
-    let searching = false;
+    let announced = false;
     let query: string | null;
     if (need === "yes" && !(input.history.length > 0 && leansOnConversation(text))) {
       // The message says what it is about: it is the query.
       query = searchQuery(text);
     } else {
-      // "When is their next game", "ok I did": the query has to come from
-      // the conversation. A fast model writes it.
+      // "When is their next game", "ok I did", or any follow-up in a
+      // conversation about current things: the query has to come from the
+      // conversation. A fast model writes it, or says that none is needed.
       if (need === "yes") {
-        searching = true;
+        announced = true;
         yield { type: "searching" };
       }
       const fast = pickModels({ kind: "general", catalog, requested: undefined, privateMode });
@@ -102,7 +112,7 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
         history: input.history,
         mustSearch: need === "yes",
         today: new Date(),
-        models: fast.ok ? fast.models : pick.models,
+        models: fast.ok ? fast.models : models,
         privateMode,
         personRef: input.personRef,
         signal: input.signal,
@@ -113,9 +123,10 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
       else query = null;
     }
 
-    if (query && !input.signal.aborted) {
-      if (!searching) yield { type: "searching" };
+    if (query !== null && !input.signal.aborted) {
+      if (!announced) yield { type: "searching" };
       const results = await webSearch(query, input.signal);
+      searched = true;
       if (results.length > 0) {
         reply.sources = toSources(results);
         web = formatWebResults(results, new Date(), query);
@@ -124,39 +135,94 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
     }
   }
 
+  // Second, by the model: when nothing was searched, it is told how to ask
+  // for a search (SEARCH_INVITE). It knows from the whole conversation
+  // whether it needs the web, which no list of words can tell. Not in
+  // private mode, where only the web button searches.
+  const mayAsk =
+    !searched && !privateMode && webSearchAvailable() && text.trim() !== "" && !looksLikeEmergency(text);
+
   // If the stream stops without saying why (the browser went away), there is
   // neither an `end` nor an `error`, and these keep their starting values.
   let complete = false;
   let failure: ChatErrorCode = "unknown";
 
-  // <memory> and <forget> tags are taken out of the text as it streams.
-  const tags = createTagStripper();
+  // Text of a second round starts on a line of its own.
+  let gap = "";
   const show = (shown: string): StreamEvent[] => {
     if (!shown) return [];
-    reply.text += shown;
-    return [{ type: "delta", text: shown }];
+    const piece = reply.text ? gap + shown : shown;
+    gap = "";
+    reply.text += piece;
+    return [{ type: "delta", text: piece }];
   };
 
-  const completion = streamCompletion({
-    models: pick.models,
-    messages: buildModelMessages({ system: input.system, web, history: input.history, text, attachments }),
-    privateMode,
-    // Code is worth a model's silent thinking; everything else should start at once.
-    thinking: kind === "coding",
-    personRef: input.personRef,
-    signal: input.signal,
-  });
-  for await (const event of completion) {
-    if (event.type === "text") {
-      yield* show(tags.push(event.text));
-    } else if (event.type === "end") {
-      reply.model = event.model;
-      complete = event.complete;
-    } else {
-      failure = event.code;
+  /**
+   * One request to the models. <memory>, <forget> and <search> tags are
+   * taken out of the text as it streams. Returns the search the reply asked
+   * for, if it may ask for one.
+   */
+  const memories: string[] = [];
+  const forgets: string[] = [];
+  async function* round(extra: string, mayAskNow: boolean): AsyncGenerator<StreamEvent, string | null> {
+    const tags = createTagStripper({ endAtSearch: mayAskNow });
+    const stop = new AbortController();
+    const completion = streamCompletion({
+      models,
+      messages: buildModelMessages({ system: input.system, web: extra, history: input.history, text, attachments }),
+      privateMode,
+      // Code is worth a model's silent thinking; everything else should start at once.
+      thinking: kind === "coding",
+      personRef: input.personRef,
+      signal: AbortSignal.any([input.signal, stop.signal]),
+    });
+    let asked: string | null = null;
+    let cut = false;
+    try {
+      for await (const event of completion) {
+        if (event.type === "text") {
+          yield* show(tags.push(event.text));
+          // The query is all that is wanted of this reply: stop listening.
+          if (mayAskNow && tags.search() !== null) {
+            cut = true;
+            break;
+          }
+        } else if (event.type === "end") {
+          reply.model = event.model;
+          complete = event.complete;
+        } else {
+          failure = event.code;
+        }
+      }
+    } finally {
+      stop.abort();
     }
+    // Whatever followed the request in the same piece of text is dropped with it.
+    if (!cut) yield* show(tags.flush());
+    if (mayAskNow) asked = tags.search();
+    if (asked === null) {
+      memories.push(...tags.memories());
+      forgets.push(...tags.forgets());
+    }
+    return asked;
   }
-  yield* show(tags.flush());
+
+  const asked = yield* round(mayAsk ? SEARCH_INVITE : web, mayAsk);
+  if (asked !== null && !input.signal.aborted) {
+    // The model asked for the web. Search, then ask it again with the results.
+    yield { type: "searching" };
+    const plan = readPlan(asked);
+    const query = plan.kind === "query" ? plan.query : fallbackQuery(text, input.history);
+    const results = await webSearch(query, input.signal);
+    if (results.length > 0) {
+      reply.sources = toSources(results);
+      yield { type: "sources", sources: reply.sources };
+    }
+    gap = "\n\n";
+    complete = false;
+    failure = "unknown";
+    yield* round(results.length > 0 ? formatWebResults(results, new Date(), query) : formatNoWebResults(query), false);
+  }
 
   if (!reply.text) {
     yield await noAnswer(failure);
@@ -172,7 +238,7 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
 
   let remembered = 0;
   try {
-    remembered = await input.remember(tags.memories(), tags.forgets());
+    remembered = await input.remember(memories, forgets);
   } catch (error) {
     // The answer itself is safe; a memory that could not be stored is not worth failing it.
     logChatFailure("remembering", error);

@@ -54,6 +54,11 @@
  *   [[echo-request]]     the answer is the request body as a JSON code block,
  *                        with every message's content replaced by its length
  *
+ *   [[search:a query]]   if the system message says how to ask for a web
+ *                        search (it contains "<search>"), the answer is only
+ *                        <search>a query</search>; otherwise ignored
+ *   [[search-wordy:q]]   the same, with a sentence before the tag and one after
+ *
  * A request for a web search query (lib/search/plan.ts: its system message
  * starts with "You write web search queries.") is answered with a query and
  * nothing else: the person's previous message followed by the latest one.
@@ -375,6 +380,13 @@ function queryText(parts, directives) {
 }
 
 function answerText(body, directives, lastUserText) {
+  const told = body.messages
+    .filter((message) => message.role === "system")
+    .some((message) => textOf(message.content).includes("<search>"));
+  if (told && directives.has("search")) return `<search>${directives.get("search")}</search>`;
+  if (told && directives.has("search-wordy")) {
+    return `Let me look that up.\n\n<search>${directives.get("search-wordy")}</search>\n\nOne moment.`;
+  }
   let text = `**Mock answer.** You said:\n\n${quote(lastUserText)}`;
   if (directives.has("long")) text = LONG_ANSWER;
   if (directives.has("echo-system")) {

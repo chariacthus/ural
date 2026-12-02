@@ -27,6 +27,11 @@ const Response = z.object({
   ),
 });
 
+/** Whether the web can be searched at all: only with a Tavily key. */
+export function webSearchAvailable(): boolean {
+  return Boolean(process.env.TAVILY_API_KEY);
+}
+
 export async function webSearch(query: string, signal?: AbortSignal): Promise<WebResult[]> {
   const key = process.env.TAVILY_API_KEY;
   if (!key || !query) return [];

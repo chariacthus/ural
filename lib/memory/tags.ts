@@ -8,7 +8,12 @@
  * of a tag is held back until it is clear what it is.
  */
 
-const TAGS = ["memory", "forget"] as const;
+/*
+ * <search>a query</search> is the third tag (PLAN.md section 8.3): with it
+ * ural asks for the web to be searched before it answers. It is never shown
+ * either.
+ */
+const TAGS = ["memory", "forget", "search"] as const;
 type Tag = (typeof TAGS)[number];
 
 /** The plan allows at most two memories per reply. */
@@ -31,6 +36,8 @@ export type TagStripper = {
   memories: () => string[];
   /** The facts the person asked to forget (at most two). */
   forgets: () => string[];
+  /** The web search this reply asked for, or null. Known as soon as its tag has closed. */
+  search: () => string | null;
 };
 
 function tidy(facts: string[]): string[] {
@@ -40,13 +47,22 @@ function tidy(facts: string[]): string[] {
     .slice(0, MAX_PER_REPLY);
 }
 
-export function createTagStripper(): TagStripper {
+export type TagStripperOptions = {
+  /**
+   * The reply ends at a request to search: nothing that follows the closed
+   * <search> tag is shown. For the round in which ural may ask for a search.
+   */
+  endAtSearch?: boolean;
+};
+
+export function createTagStripper(options: TagStripperOptions = {}): TagStripper {
   let held = ""; // not shown yet: either inside a tag, or possibly the start of one
+  let ended = false; // a search was asked for and the reply ends there
   let inside: Tag | null = null;
   // Whitespace waits here until more visible text follows, so an answer never
   // ends in the blank lines that stood before its tags.
   let space = "";
-  const found: Record<Tag, string[]> = { memory: [], forget: [] };
+  const found: Record<Tag, string[]> = { memory: [], forget: [], search: [] };
 
   function show(text: string): string {
     if (!text) return "";
@@ -74,6 +90,13 @@ export function createTagStripper(): TagStripper {
         }
         found[inside].push(held.slice(0, end));
         held = held.slice(end + close.length);
+        if (inside === "search" && options.endAtSearch) {
+          inside = null;
+          held = "";
+          space = "";
+          ended = true;
+          return out;
+        }
         inside = null;
         continue;
       }
@@ -104,11 +127,14 @@ export function createTagStripper(): TagStripper {
 
   return {
     push(chunk) {
+      if (ended) return "";
       held += chunk;
       return drain();
     },
     flush() {
       // An unclosed tag at the very end is dropped. A half-written "<mem" was text.
+      // An unclosed search is still a search: the reply simply stopped after the query.
+      if (inside === "search") found.search.push(held);
       const rest = inside ? "" : show(held);
       held = "";
       inside = null;
@@ -117,5 +143,6 @@ export function createTagStripper(): TagStripper {
     },
     memories: () => tidy(found.memory),
     forgets: () => tidy(found.forget),
+    search: () => tidy(found.search)[0] ?? null,
   };
 }

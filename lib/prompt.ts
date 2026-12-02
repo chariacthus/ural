@@ -115,6 +115,24 @@ export function buildSystemPrompt(input: PromptInput): string {
   return template.replace(/\{([A-Z_]+)\}/g, (whole, name: string) => values[name] ?? whole);
 }
 
+/**
+ * How ural asks for a web search (PLAN.md section 8.3). Added to the system
+ * prompt when the web can be searched and has not been for this message: the
+ * model then decides, from the whole conversation, whether it needs the web,
+ * and writes the query itself. No list of words can do that.
+ */
+export const SEARCH_INVITE = `Looking things up
+- You know nothing that happened after your training, and you cannot tell what is true today: league tables, scores, fixtures, prices, news, weather, who holds an office or a job, the newest version of something, opening hours, anything the user means by "now", "current", "latest" or "this year".
+- When the user's message needs that kind of information, or asks you to look something up, do not answer from memory and do not say that you lack live information. Reply with exactly this and nothing else: <search>the search query</search>
+- Write the query from the whole conversation so that it stands on its own: names instead of "they" or "it", and the month or year where it helps. The web is then searched for you and you answer with the results.
+- Your earlier answers in this conversation may have come from memory and be out of date. If the user asks about now or this year, doubts an answer, or asks you to check, search instead of repeating yourself.
+- For everything else (talk, opinions, explanations, writing, code, maths, facts that do not change) just answer.`;
+
+/** What the model is told when a search it asked for found nothing. */
+export function formatNoWebResults(query: string): string {
+  return `The web was searched for: ${query}\nNothing was found. Answer from what you knew as of your training, and say in a few words that it may be out of date.`;
+}
+
 /** A web result as given to the model. */
 export type WebResult = { title: string; url: string; content: string };
 

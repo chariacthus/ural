@@ -35,6 +35,30 @@ describe("memory tags in a streamed answer (PLAN.md section 8.6)", () => {
     expect(result.memories).toEqual(["likes tea"]);
   });
 
+  it("takes out a request to search the web and reports it as soon as its tag has closed", () => {
+    const tags = createTagStripper();
+    expect(tags.push("<search>Liverpool league ")).toBe("");
+    expect(tags.search()).toBeNull();
+    expect(tags.push("table</search> and more")).toBe(" and more".trimEnd());
+    expect(tags.search()).toBe("Liverpool league table");
+    expect(tags.memories()).toEqual([]);
+  });
+
+  it("can end the reply at a request to search, so nothing after it is shown", () => {
+    const tags = createTagStripper({ endAtSearch: true });
+    expect(tags.push("Let me look.\n\n<search>Liverpool table</search>\n\nOne mo")).toBe("Let me look.");
+    expect(tags.push("ment.")).toBe("");
+    expect(tags.flush()).toBe("");
+    expect(tags.search()).toBe("Liverpool table");
+  });
+
+  it("a reply that stops after the query is still a request to search", () => {
+    const tags = createTagStripper();
+    expect(tags.push("<search>Liverpool league table")).toBe("");
+    expect(tags.flush()).toBe("");
+    expect(tags.search()).toBe("Liverpool league table");
+  });
+
   it("collects forget requests separately", () => {
     const result = strip([ANSWERS[2]]);
     expect(result.shown).toBe("Done, forgotten.");

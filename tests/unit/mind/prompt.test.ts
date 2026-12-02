@@ -1,7 +1,14 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { crisisLine, emergencyLine, UNKNOWN_EMERGENCY_LINE } from "@/lib/emergency";
-import { buildSystemPrompt, FORGET_LINE, formatWebResults, PROMPT_TEMPLATE } from "@/lib/prompt";
+import {
+  buildSystemPrompt,
+  FORGET_LINE,
+  formatNoWebResults,
+  formatWebResults,
+  PROMPT_TEMPLATE,
+  SEARCH_INVITE,
+} from "@/lib/prompt";
 
 /** The prompt as the plan gives it: the fenced block in section 9. */
 function planPrompt(): string {
@@ -79,6 +86,12 @@ describe("the system prompt (PLAN.md section 9)", () => {
     expect(block).toContain("by searching for: liverpool next match");
     expect(block).toContain("never answer about a result instead of about what the user asked");
     expect(formatWebResults([], new Date(), "anything")).toBe("");
+  });
+
+  it("tells the model how to ask for a search, and what to do when one finds nothing", () => {
+    expect(SEARCH_INVITE).toContain("<search>the search query</search>");
+    expect(SEARCH_INVITE).toContain("do not answer from memory");
+    expect(formatNoWebResults("liverpool table")).toContain("The web was searched for: liverpool table");
   });
 
   it("searches by itself and reads a short message as part of the conversation", () => {

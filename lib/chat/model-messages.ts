@@ -40,7 +40,10 @@ function userMessage(text: string, attachments: Attachment[]): ModelMessage {
 
 export type ModelMessagesInput = {
   system: string;
-  /** Web results for this message, already formatted; empty if there are none. */
+  /**
+   * Added to the system prompt for this message: web results already
+   * formatted, or how to ask for a search. Empty for neither.
+   */
   web?: string;
   /** Earlier turns of the chat, oldest first. */
   history: HistoryTurn[];

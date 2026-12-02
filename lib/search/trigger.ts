@@ -62,7 +62,17 @@ const NOW_QUESTIONS = [
   // "when is the next one", "when do they play", "what time does it start"
   /\b(?:when|what time)\b[^.?!]{0,60}\b(?:next|play|plays|playing|game|match|start|starts|open|opens|close|closes|released?|come out|comes out|coming out|launch|launches|air|airs)\b/i,
   /\b(?:hvornår|hvad tid)\b[^.?!]{0,60}\b(?:næste|spiller|kamp|kampen|starter|åbner|lukker|udkommer|kommer)\b/i,
+  // A question that is about now and little else: "now?", "and now?", "now in 2026?"
+  /\bnow\s*\?\s*$/i,
+  /^\s*(?:and\s+|but\s+|so\s+)?(?:right\s+)?now\b[^.!]{0,40}\?\s*$/i,
+  /\bnu\s*\?\s*$/i,
 ];
+
+/** This year or the next, written out: "in 2026", "the 2027 season". */
+function mentionsThisYear(text: string, today: Date): boolean {
+  const year = today.getUTCFullYear();
+  return new RegExp(`(?<![\\p{L}\\p{N}])(?:${year}|${year + 1})(?![\\p{L}\\p{N}])`, "u").test(text);
+}
 
 const EMERGENCY: Record<string, string[]> = {
   english: [
@@ -97,8 +107,12 @@ const timeSensitive = wholeWords(TIME_SENSITIVE);
 const emergency = wholeWords(EMERGENCY);
 
 /** Does the message ask about something that changes from day to day? */
-export function looksTimeSensitive(text: string): boolean {
-  return timeSensitive.test(text) || NOW_QUESTIONS.some((pattern) => pattern.test(text));
+export function looksTimeSensitive(text: string, today: Date = new Date()): boolean {
+  return (
+    timeSensitive.test(text) ||
+    NOW_QUESTIONS.some((pattern) => pattern.test(text)) ||
+    mentionsThisYear(text, today)
+  );
 }
 
 /** Could someone be in danger right now? */

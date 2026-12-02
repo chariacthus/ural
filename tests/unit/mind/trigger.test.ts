@@ -62,6 +62,16 @@ describe("when ural searches the web (PLAN.md section 8.3)", () => {
     expect(looksLikeEmergency(text)).toBe(true);
   });
 
+  it("a question about now, or about this year, is about something current", () => {
+    const today = new Date("2026-12-02T10:00:00Z");
+    for (const text of ["now in 2026?", "and now?", "who won the 2027 final", "hvad med nu?"]) {
+      expect(looksTimeSensitive(text, today), text).toBe(true);
+    }
+    for (const text of ["what happened in 1999", "I'm leaving now", "room 2026b is free"]) {
+      expect(looksTimeSensitive(text, today), text).toBe(false);
+    }
+  });
+
   it("never searches for an emergency, even when the web chip is on", () => {
     const text = "there is a fire in my building right now, latest news?";
     expect(searchNeed({ text, webRequested: true, history: [] })).toBe("no");

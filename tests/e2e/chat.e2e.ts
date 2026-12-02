@@ -214,6 +214,19 @@ test.describe("web search (PLAN.md 8.3)", () => {
     await expect(chat.answers.last()).toContainText("cant you do that");
   });
 
+  test("when no rule sees the need, the model asks for the search itself", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.askAndRead("where is liverpool in the league [[search:Liverpool Premier League position]]");
+
+    expect(await searchesMade()).toEqual(["Liverpool Premier League position"]);
+    await expect(chat.answers.last().getByRole("list", { name: "Sources" })).toBeVisible();
+    // The request for the search is never shown, only the answer given with the results.
+    await expect(chat.answers.last()).toContainText("Mock answer");
+    await expect(chat.answers.last()).not.toContainText("search>");
+    expect((await storedMessages())[1].content).not.toContain("search>");
+  });
+
   test("thanks after a searched answer are not searched", async ({ page }) => {
     await openApp(page);
     const chat = new ChatScreen(page);
