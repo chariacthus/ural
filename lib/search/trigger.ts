@@ -1,7 +1,10 @@
 /*
- * When ural searches the web by itself (PLAN.md section 8.3): when a message
- * asks about something current. And when it must not: an emergency never
- * waits for a search.
+ * When the web would help (PLAN.md section 8.3): when a message asks about
+ * something current. ural does not search on its own: the browser uses this
+ * to ask the person whether to turn web search on for the message. And when
+ * the web must wait: an emergency is answered at once.
+ *
+ * This file runs in the browser too, so it must stay free of server code.
  *
  * The lists are plain words and phrases, one list per language, matched as
  * whole words without regard to case. Edit them freely.
@@ -94,17 +97,19 @@ export function looksLikeEmergency(text: string): boolean {
 
 export type SearchQuestion = {
   text: string;
-  /** The person pressed the "web" chip. */
+  /** The person turned web search on for this message. */
   webRequested: boolean;
-  /** Whether ural may decide to search by itself (off in private chats). */
-  auto: boolean;
 };
 
+/** Whether the server searches: only on request, and never for an emergency. */
 export function shouldSearch(question: SearchQuestion): boolean {
-  if (!question.text.trim()) return false;
-  if (looksLikeEmergency(question.text)) return false;
-  if (question.webRequested) return true;
-  return question.auto && looksTimeSensitive(question.text);
+  if (!question.webRequested || !question.text.trim()) return false;
+  return !looksLikeEmergency(question.text);
+}
+
+/** Whether the browser should ask the person to turn web search on for this message. */
+export function shouldOfferSearch(text: string): boolean {
+  return text.trim().length > 0 && !looksLikeEmergency(text) && looksTimeSensitive(text);
 }
 
 /** Tavily's documented limit is 1,500 characters; stay well inside it. */

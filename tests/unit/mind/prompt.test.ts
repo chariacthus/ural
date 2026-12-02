@@ -42,6 +42,28 @@ describe("the system prompt (PLAN.md section 9)", () => {
     expect(prompt).toContain("  - {DATE}");
   });
 
+  it("in an incognito chat it knows nothing about the person and is told to remember nothing", () => {
+    const prompt = buildSystemPrompt({
+      memories: ["likes tea"],
+      date: new Date("2026-12-02T10:00:00Z"),
+      country: "DK",
+      incognito: true,
+    });
+    expect(prompt).toContain("This is an incognito chat. Nothing from it is saved");
+    expect(prompt).not.toContain("likes tea");
+    expect(prompt).not.toContain("<memory>");
+    expect(prompt).not.toMatch(/\{[A-Z_]+\}/);
+    // Everything else is the same prompt.
+    expect(prompt).toContain("contact emergency services: 112 (Denmark)");
+    expect(prompt).toContain("Context: today is");
+  });
+
+  it("asks for short, direct answers and a plain judgement, without saying what to conclude", () => {
+    expect(PROMPT_TEMPLATE).toContain("Be brief. Put the answer in the first sentence.");
+    expect(PROMPT_TEMPLATE).toContain("give your honest judgement in plain words first");
+    expect(PROMPT_TEMPLATE).toContain("Judge actions by the same standard whoever does them");
+  });
+
   it("numbers web results the way the prompt cites them", () => {
     const block = formatWebResults(
       [

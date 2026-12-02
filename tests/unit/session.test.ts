@@ -104,7 +104,7 @@ describe("findPersonByToken", () => {
       name: "Ada",
       isAdmin: false,
       introSeenAt: null,
-      soundOn: true,
+      soundOn: false,
     });
   });
 

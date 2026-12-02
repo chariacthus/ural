@@ -127,6 +127,7 @@ export function ChatSearch({ autoFocus, onDone }: Props) {
               key={hit.chatId}
               id={`${listId}-${index}`}
               role="option"
+              data-leaves-chat
               aria-selected={index === active}
               onPointerEnter={() => setActive(index)}
               onClick={() => go(hit)}

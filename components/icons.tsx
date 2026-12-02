@@ -34,6 +34,17 @@ export const MenuIcon = (p: IconProps) => (
   </Icon>
 );
 
+/** A hat and glasses: the incognito chat. */
+export const IncognitoIcon = (p: IconProps) => (
+  <Icon {...p}>
+    <path d="M3 12.5h18" />
+    <path d="M6.5 12.5 8 6.4c.2-.9 1.1-1.4 2-1.2l2 .5 2-.5c.9-.2 1.8.3 2 1.2l1.5 6.1" />
+    <circle cx="7.5" cy="17.25" r="2.5" />
+    <circle cx="16.5" cy="17.25" r="2.5" />
+    <path d="M10 17c.6-.6 1.3-.9 2-.9s1.4.3 2 .9" />
+  </Icon>
+);
+
 export const PlusIcon = (p: IconProps) => (
   <Icon {...p}>
     <path d="M12 5v14M5 12h14" />

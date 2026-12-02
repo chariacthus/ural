@@ -8,6 +8,7 @@ import {
   storedMessages,
   watchPolicy,
 } from "./support/app";
+import type { Page } from "@playwright/test";
 import { db, everythingStored } from "./support/db";
 import { expect, fromAddress, test } from "./support/fixtures";
 
@@ -23,7 +24,7 @@ test.describe("a chat (PLAN.md 8.1)", () => {
     await openApp(page);
     const chat = new ChatScreen(page);
 
-    const answer = await chat.askAndRead("Which is the highest mountain of the Urals today");
+    const answer = await chat.askAndRead("Which is the highest mountain of the Urals");
 
     expect(answer).toContain("Mock answer.");
     await expect(chat.questions).toHaveCount(1);
@@ -31,7 +32,7 @@ test.describe("a chat (PLAN.md 8.1)", () => {
 
     const stored = await storedMessages();
     expect(stored.map((message) => message.role)).toEqual(["user", "assistant"]);
-    expect(stored[0].content).toBe("Which is the highest mountain of the Urals today");
+    expect(stored[0].content).toBe("Which is the highest mountain of the Urals");
     expect(stored[1].model).toMatch(/:free$|^openrouter\/free$/);
     expect(blocked, "nothing was blocked by the Content Security Policy").toEqual([]);
   });
@@ -187,11 +188,33 @@ test.describe("web search (PLAN.md 8.3)", () => {
     expect((await storedMessages())[1].sources?.length).toBeGreaterThan(0);
   });
 
-  test("a question about today is searched without pressing anything", async ({ page }) => {
+  test("for a question about today, ural asks before it searches, and searches on a yes", async ({ page }) => {
     await openApp(page);
-    await new ChatScreen(page).askAndRead("what is the latest news today");
+    const chat = new ChatScreen(page);
+    await chat.ask("what is the latest news today");
+
+    // Nothing has been sent anywhere yet: the person is asked first.
+    await expect(page.getByText("Searching the web is needed for this.")).toBeVisible();
+    await expect(chat.questions).toHaveCount(0);
+    expect(await searchesMade()).toHaveLength(0);
+
+    await page.getByRole("button", { name: "Search the web" }).click();
+    await chat.answered(1);
 
     expect(await searchesMade()).toHaveLength(1);
+    await expect(chat.answers.last().getByRole("list", { name: "Sources" })).toBeVisible();
+  });
+
+  test("on a no, the question is answered without any search", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.ask("what is the latest news today");
+
+    await page.getByRole("button", { name: "Answer without it" }).click();
+    await chat.answered(1);
+
+    expect(await searchesMade()).toHaveLength(0);
+    await expect(chat.answers.last().getByRole("list", { name: "Sources" })).toHaveCount(0);
   });
 
   test("an ordinary question is not searched", async ({ page }) => {
@@ -269,24 +292,90 @@ test.describe("memory (PLAN.md 8.6)", () => {
   });
 });
 
-test.describe("private mode (PLAN.md 8.2 and 10)", () => {
-  test("a private chat asks for zero data retention; an ordinary chat does not", async ({ page }) => {
+test.describe("incognito chat", () => {
+  /** Switches the new chat to incognito. */
+  async function goIncognito(page: Page): Promise<ChatScreen> {
+    await openApp(page);
+    await page.getByRole("button", { name: "Incognito", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Incognito chat" })).toBeVisible();
+    return new ChatScreen(page);
+  }
+
+  test("says clearly that nothing is saved and that there is no way back", async ({ page }) => {
+    await goIncognito(page);
+
+    await expect(page.getByRole("status").filter({ hasText: "Incognito" })).toContainText("nothing is saved");
+    await expect(page.getByText(/Nothing in this chat is saved/)).toBeVisible();
+    await expect(page.getByText(/gone\s+for good and you can never come back to it/)).toBeVisible();
+  });
+
+  test("stores nothing: no chat, no message, no memory, and no place in the list", async ({ page }) => {
+    const chat = await goIncognito(page);
+
+    await chat.askAndRead("[[memory:has a secret plan]] my secret is zebra-violin-4471");
+    await chat.askAndRead("a second message");
+
+    expect(await storedChats()).toEqual([]);
+    expect(await storedMessages()).toEqual([]);
+    expect(await storedMemories()).toEqual([]);
+    expect(await everythingStored()).not.toContain("zebra-violin-4471");
+    await expect(page).toHaveURL("/");
+    const sidebar = await openSidebar(page);
+    await expect(sidebar.getByText("No chats yet.")).toBeVisible();
+  });
+
+  test("the conversation still hangs together: earlier turns are sent along from the browser", async ({ page }) => {
+    const chat = await goIncognito(page);
+    await chat.askAndRead("first question");
+
+    const request = await chat.askAndRead("[[echo-request]] second question");
+
+    expect(request).toMatch(/"role":\s*"assistant"/);
+    expect([...request.matchAll(/"role":\s*"user"/g)]).toHaveLength(2);
+  });
+
+  test("what ural remembers about the person is not used in it", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("[[memory:has a dog called Bjarke]] hi");
+    await page.goto("/");
+    await page.getByRole("button", { name: "Incognito", exact: true }).click();
+
+    const instructions = await new ChatScreen(page).askAndRead("[[echo-system]] what do you know");
+
+    expect(instructions).not.toContain("Bjarke");
+    expect(instructions).toContain("incognito chat");
+  });
+
+  test("leaving asks first; staying keeps the chat, leaving ends it for good", async ({ page }) => {
+    const chat = await goIncognito(page);
+    await chat.askAndRead("something only for now");
+
+    const sidebar = await openSidebar(page);
+    await sidebar.getByRole("link", { name: "Settings", exact: true }).click();
+    await expect(page.getByRole("alertdialog")).toContainText("gone for good");
+    await page.getByRole("button", { name: "Stay" }).click();
+    await expect(page).toHaveURL("/");
+    await expect(chat.answers).toHaveCount(1);
+
+    await (await openSidebar(page)).getByRole("link", { name: "Settings", exact: true }).click();
+    await page.getByRole("button", { name: "Leave" }).click();
+    await expect(page.getByRole("heading", { name: "Settings" })).toBeVisible();
+
+    // Going back does not bring it back.
+    await page.goBack();
+    await expect(chat.box).toBeVisible();
+    await expect(chat.answers).toHaveCount(0);
+    await expect(page.getByText("nothing is saved")).toHaveCount(0);
+  });
+
+  test("it can only be switched on for a new, empty chat", async ({ page }) => {
     await openApp(page);
     const chat = new ChatScreen(page);
+    await expect(page.getByRole("button", { name: "Incognito", exact: true })).toBeVisible();
 
-    const ordinary = await chat.askAndRead("[[echo-request]] ordinary");
-    expect(ordinary).not.toContain('"zdr"');
+    await chat.askAndRead("an ordinary chat");
 
-    await page.goto("/");
-    await page.getByRole("button", { name: "Private", exact: true }).click();
-    await expect(page.getByRole("button", { name: "Private", exact: true })).toHaveAttribute(
-      "aria-pressed",
-      "true",
-    );
-    const privately = await chat.askAndRead("[[echo-request]] private");
-
-    expect(privately).toMatch(/"zdr":\s*true/);
-    expect(privately).toMatch(/"data_collection":\s*"deny"/);
+    await expect(page.getByRole("button", { name: "Incognito", exact: true })).toHaveCount(0);
   });
 });
 

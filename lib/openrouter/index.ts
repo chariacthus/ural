@@ -34,4 +34,4 @@ export type {
 } from "./types";
 export { streamCompletion } from "./completion";
 export { getFreeModels } from "./catalog";
-export { getDailyUsage } from "./usage";
+export { getDailyUsage, knownDailyUsage } from "./usage";

@@ -58,6 +58,28 @@ export function buildModelMessages(input: ModelMessagesInput): ModelMessage[] {
   ];
 }
 
+/**
+ * The end of a conversation that fits in `budget` characters: whole turns,
+ * newest kept, starting with something the person said. For an incognito
+ * chat, whose history comes from the browser because none is stored.
+ */
+export function recentTurns<T extends { role: "user" | "assistant"; content: string }>(
+  turns: T[],
+  budget: number,
+): T[] {
+  const kept: T[] = [];
+  let used = 0;
+  for (let index = turns.length - 1; index >= 0; index--) {
+    const turn = turns[index];
+    if (!turn.content.trim()) continue;
+    used += turn.content.length;
+    if (used > budget) break;
+    kept.unshift(turn);
+  }
+  while (kept.length > 0 && kept[0].role !== "user") kept.shift();
+  return kept;
+}
+
 /** What is stored of a message's attachments: names and types, never the data. Null if there are none. */
 export function attachmentInfo(attachments: Attachment[]): AttachmentInfo[] | null {
   if (attachments.length === 0) return null;

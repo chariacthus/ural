@@ -69,6 +69,28 @@ test.describe("accessibility (PLAN.md 6)", () => {
     await expectAccessible(page);
   });
 
+  test("an incognito chat, empty, with messages, and when asked about leaving", async ({ page }) => {
+    await openApp(page);
+    await page.getByRole("button", { name: "Incognito", exact: true }).click();
+    await expect(page.getByRole("heading", { name: "Incognito chat" })).toBeVisible();
+    await page.waitForTimeout(700); // the frame has come in
+    await expectAccessible(page);
+
+    await new ChatScreen(page).askAndRead("hello");
+    await expectAccessible(page);
+
+    await page.getByRole("link", { name: /^ural/ }).click();
+    await expect(page.getByRole("alertdialog")).toBeVisible();
+    await expectAccessible(page);
+  });
+
+  test("the question whether to search the web", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).ask("what is the latest news today");
+    await expect(page.getByRole("button", { name: "Search the web" })).toBeVisible();
+    await expectAccessible(page);
+  });
+
   test("a chat that could not be answered", async ({ page }) => {
     await openApp(page);
     await new ChatScreen(page).ask("[[down]] hello");

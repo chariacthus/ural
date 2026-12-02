@@ -4,7 +4,6 @@ import { useState, useSyncExternalStore, type ReactNode } from "react";
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import {
-  ChatIcon,
   MemoryIcon,
   MoreIcon,
   PencilIcon,
@@ -63,7 +62,7 @@ export function Sidebar({ collapsed = false, onNavigate }: Props) {
 
   return (
     <nav aria-label="Main" className="flex h-full min-h-0 flex-col gap-1 p-3">
-      <button type="button" onClick={newChat} className={item} title={collapsed ? "New chat" : undefined}>
+      <button type="button" onClick={newChat} data-leaves-chat className={item} title={collapsed ? "New chat" : undefined}>
         <PlusIcon className="size-5 shrink-0" />
         {!collapsed && <span>New chat</span>}
         {collapsed && <span className="sr-only">New chat</span>}
@@ -73,13 +72,10 @@ export function Sidebar({ collapsed = false, onNavigate }: Props) {
         <div className="flex-1" />
       ) : (
         <div className="mt-2 flex min-h-0 flex-1 flex-col">
-          <h2 className="flex h-10 shrink-0 items-center gap-6 px-3 text-base font-semibold">
-            <ChatIcon className="size-5 shrink-0" />
-            Chats
-          </h2>
+          <h2 className="sr-only">Chats</h2>
           <div className="-mr-2 min-h-0 flex-1 overflow-y-auto pr-2">
             {chats.length === 0 && <p className="px-3 py-2 text-sm text-muted">No chats yet.</p>}
-            <ChatGroup label={today === null ? null : "Today"} chats={recent} pathname={pathname} onNavigate={onNavigate} />
+            <ChatGroup label={today === null ? "Chats" : "Today"} chats={recent} pathname={pathname} onNavigate={onNavigate} />
             <ChatGroup label="Earlier" chats={earlier} pathname={pathname} onNavigate={onNavigate} />
           </div>
         </div>

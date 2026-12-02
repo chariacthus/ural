@@ -61,6 +61,16 @@ export const TextAttachment = z.object({
 export const Attachment = z.discriminatedUnion("kind", [ImageAttachment, TextAttachment]);
 export type Attachment = z.infer<typeof Attachment>;
 
+/** How much earlier conversation an incognito chat may send along (it is stored nowhere, so the browser brings it). */
+export const MAX_HISTORY_TURNS = 200;
+export const MAX_HISTORY_TURN_CHARS = 60_000;
+
+export const HistoryTurn = z.object({
+  role: z.enum(["user", "assistant"]),
+  content: z.string().max(MAX_HISTORY_TURN_CHARS),
+});
+export type HistoryTurn = z.infer<typeof HistoryTurn>;
+
 export const ChatRequest = z
   .object({
     /** Absent for the first message of a new chat. */
@@ -73,7 +83,15 @@ export const ChatRequest = z
     model: z.string().min(1).max(200).optional(),
     /** Only read when this request starts a new chat. */
     privateMode: z.boolean().optional(),
+    /**
+     * An incognito chat: nothing of it is stored, not the chat, not the
+     * messages, not a memory. `history` is the conversation so far, kept by
+     * the browser; it is only read for an incognito chat.
+     */
+    incognito: z.boolean().optional(),
+    history: z.array(HistoryTurn).max(MAX_HISTORY_TURNS).optional(),
   })
+  .refine((r) => !(r.incognito && r.chatId))
   .refine((r) => r.text.trim().length > 0 || (r.attachments?.length ?? 0) > 0)
   .refine((r) => (r.attachments ?? []).filter((a) => a.kind === "image").length <= MAX_IMAGES)
   .refine(
@@ -99,7 +117,8 @@ export type ChatErrorCode =
  * any number of `delta`, then exactly one `done` or `error`.
  */
 export type StreamEvent =
-  | { type: "start"; chat: ChatSummary; isNew: boolean }
+  /** `chat` is null for an incognito chat: there is no stored chat. */
+  | { type: "start"; chat: ChatSummary | null; isNew: boolean }
   /** ural is searching the web before it answers. */
   | { type: "searching" }
   | { type: "sources"; sources: Source[] }

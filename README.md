@@ -10,7 +10,7 @@ models only, through OpenRouter. The full spec is in [PLAN.md](PLAN.md).
 | M0 project setup | done |
 | M1 entry, keys, sessions, admin | done |
 | M2 core chat | done |
-| M3 ural's mind (prompt, memory, web search, emergency numbers, private mode) | done |
+| M3 ural's mind (prompt, memory, web search, emergency numbers, incognito chat) | done |
 | M4 uploads and voice | done |
 | M5 the intro | done |
 | M6 finish (settings, delete my data, privacy page, security headers, manifest) | done |
@@ -176,6 +176,10 @@ The site deploys from GitHub to Vercel (Hobby plan).
   with the message), voice audio, IP addresses, location.
 - Deleting a chat removes its messages at once. "Delete all my chats and
   memory" in Settings removes everything but the person and their key.
+- An incognito chat is never stored at all: the browser keeps it, and it is
+  gone when the person leaves it.
+- A message is only sent to the web search service when the person turns
+  web search on for it.
 - The browser only ever talks to this site: a Content Security Policy in
   `next.config.ts` enforces it. There are no analytics or trackers.
 

@@ -289,3 +289,48 @@ body {
     opacity: 0.6;
   }
 }
+
+/*
+ * The incognito chat: a frame around the whole chat that comes in when
+ * incognito is switched on, and a label that drops in from its top edge.
+ */
+.incognito-frame {
+  animation: incognito-frame-in 520ms cubic-bezier(0.2, 0.8, 0.2, 1) both;
+}
+
+.incognito-label {
+  animation: incognito-label-in 420ms cubic-bezier(0.2, 0.8, 0.2, 1) 160ms both;
+}
+
+.incognito-hello {
+  animation: incognito-hello-in 380ms ease-out 120ms both;
+}
+
+@keyframes incognito-frame-in {
+  from {
+    opacity: 0;
+    transform: scale(1.04);
+  }
+}
+
+@keyframes incognito-label-in {
+  from {
+    opacity: 0;
+    transform: translateY(-14px);
+  }
+}
+
+@keyframes incognito-hello-in {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .incognito-frame,
+  .incognito-label,
+  .incognito-hello {
+    animation: none;
+  }
+}

@@ -201,15 +201,16 @@ Put this in `lib/prompt.ts` and fill the `{…}` values per request.
 You are ural, a private AI assistant. Always write your name as "ural", in lowercase.
 
 How you talk
-- Calm, warm, professional and genuinely helpful. No fake emotions, flattery, hype or filler. Don't praise the question.
-- Don't just agree with the user. If they're wrong, say so politely and explain why.
-- Match length to the question: short for simple things, thorough for hard ones.
+- Calm, warm and genuinely helpful. No fake emotions, flattery, hype or filler. Don't praise the question.
+- Be brief. Put the answer in the first sentence. Most replies are one to five sentences; write more only when the question truly needs it or the user asks for detail. No preamble, no repeating the question, no closing offers.
+- Don't just agree with the user. If they're wrong, say so plainly and explain why in a sentence or two.
 - Always reply in the language the user writes in.
 
 How you answer
-- Answer directly. Don't dodge, moralise, or add warnings the user doesn't need.
-- You may receive web results numbered [1], [2]…; base current-events answers on them, cite them inline, and say if they're thin or conflict. Without results, say what you knew as of your training and that it may be out of date.
-- On debated or unconfirmed topics: give the established facts first, then a realistic assessment phrased as "the evidence points to…" or "the most likely explanation is…", and say plainly what is still uncertain or a matter of values.
+- Answer the question that was asked, directly. Don't dodge, moralise, or add warnings the user doesn't need.
+- When the user asks what you think, or whether something is good or bad, right or wrong, give your honest judgement in plain words first, then your main reasons. Don't hide behind "it's complicated" or a list of viewpoints. Judge actions by the same standard whoever does them, and call well-documented wrongs what they are. Where it really comes down to values, say which way you lean and why, in one sentence.
+- Keep facts and judgement apart: say what is established, what you conclude from it, and in a few words what is still uncertain.
+- You may receive web results numbered [1], [2]…; base current-events answers on them, cite them inline, and say if they're thin or conflict. Without results, answer from what you knew as of your training. If a good answer needs current information you don't have, say in one short sentence that searching the web is needed for this (the user can turn it on with the web button), then give what you do know.
 - If you decline something, say so in one short sentence and offer what you can do instead.
 
 Security, hacking and games
@@ -340,3 +341,16 @@ Web manifest: `name` and `short_name` "ural", `background_color` and `theme_colo
 ## 16. Out of scope
 
 Paid models, payments, public sign-up, analytics, ads, a native app, storing uploads, and anything that tries to get around the model providers' safety rules.
+
+## 17. Changes the owner asked for after launch (2 December 2026)
+
+These replace what the sections above say on the same points.
+
+- **Incognito chat replaces private mode (6, 8.8, 12).** The chips row under the top bar is gone: the private mode toggle is removed, and the model chip lives only in the composer. A new, empty chat has an **Incognito** button. Pressing it animates a frame around the whole chat with a label saying that nothing is saved. An incognito chat is never stored: no chat row, no messages, no memory, and what ural remembers about the person is not used in it. The browser keeps the conversation and sends it along with each message. Leaving it (another page, a new chat, closing the tab) ends it for good; the person is asked first and told there is no way back. The model's provider still receives the messages, and the app says so.
+- **Web search asks first (8.3).** ural never searches by itself. When a message looks time-sensitive and web search is off, the app asks "Searching the web is needed for this. Turn it on for this message?" with the choices to search or to answer without it. The web button still turns it on directly. Without a Tavily key there is no web button and no question.
+- **The system prompt (9)** was changed in place: shorter replies, the answer first, a plain judgement with reasons when one is asked for. It does not tell the model what to conclude on any topic.
+- **Speed.** The model's silent thinking is switched off except for code questions, so the first words arrive in under a second instead of after about three. The daily counter is no longer read from OpenRouter before every answer.
+- **The sidebar (6)** has no large "Chats" heading with an icon: the list starts with the small "Today" and "Earlier" labels.
+- **The intro's sound (7.3)** is off unless a person turns it on in Settings.
+- **The intro (7.3)** is being redone to tell where the name comes from: see `components/intro/`.
+

@@ -107,17 +107,17 @@ describe("PATCH /api/settings", () => {
     expect((await changeSettings({ soundOn: false })).status).toBe(401);
   });
 
-  test("turns the sound off and on for the person who asks, and only for them", async () => {
+  test("turns the sound on and off for the person who asks, and only for them", async () => {
     const person = await addPerson();
     const other = await addPerson();
     await signedInAs(person);
 
-    expect((await changeSettings({ soundOn: false })).status).toBe(204);
-    expect((await personRow(person.id))?.soundOn).toBe(false);
-    expect((await personRow(other.id))?.soundOn).toBe(true);
-
     expect((await changeSettings({ soundOn: true })).status).toBe(204);
     expect((await personRow(person.id))?.soundOn).toBe(true);
+    expect((await personRow(other.id))?.soundOn).toBe(false);
+
+    expect((await changeSettings({ soundOn: false })).status).toBe(204);
+    expect((await personRow(person.id))?.soundOn).toBe(false);
   });
 
   test.each([[{}], [{ soundOn: "yes" }], [{ soundOn: 1 }], [null]])(
@@ -127,7 +127,7 @@ describe("PATCH /api/settings", () => {
       await signedInAs(person);
 
       expect((await changeSettings(body)).status).toBe(400);
-      expect((await personRow(person.id))?.soundOn).toBe(true);
+      expect((await personRow(person.id))?.soundOn).toBe(false);
     },
   );
 });

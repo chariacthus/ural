@@ -29,7 +29,8 @@ export const people = pgTable("people", {
   isAdmin: boolean("is_admin").notNull().default(false),
   active: boolean("active").notNull().default(true),
   introSeenAt: timestamp("intro_seen_at", { withTimezone: true }),
-  soundOn: boolean("sound_on").notNull().default(true),
+  // Off unless the person turns it on in Settings (the owner's choice, 2 December 2026).
+  soundOn: boolean("sound_on").notNull().default(false),
   createdAt: createdAt(),
   /** Null until the person has entered for the first time. */
   lastSeenAt: timestamp("last_seen_at", { withTimezone: true }),

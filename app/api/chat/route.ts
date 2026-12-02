@@ -3,7 +3,7 @@ import { countryCode } from "@/lib/api/client-ip";
 import { empty, route } from "@/lib/api/route";
 import { answerEvents } from "@/lib/chat/answer";
 import { ChatRequest, titleFromText, type ChatSummary } from "@/lib/chat/contract";
-import { attachmentInfo } from "@/lib/chat/model-messages";
+import { attachmentInfo, recentTurns } from "@/lib/chat/model-messages";
 import { NDJSON_HEADERS, streamEvents } from "@/lib/chat/ndjson";
 import { personRef } from "@/lib/chat/person-ref";
 import { saveOnce, type Reply } from "@/lib/chat/save-once";
@@ -22,6 +22,10 @@ import { buildSystemPrompt } from "@/lib/prompt";
  *
  * A turn is stored once the answer has text, also when the answer broke off
  * or the person stopped listening. Without any answer text nothing is stored.
+ *
+ * An incognito chat (`incognito: true`) stores nothing at all: no chat, no
+ * messages, no memory. The browser sends the conversation so far with each
+ * message, and what ural remembers about the person is not used either.
  */
 
 /** An answer may take as long as Vercel's Hobby plan allows. */
@@ -48,25 +52,31 @@ function newChat(body: ChatRequest): ChatSummary {
 }
 
 export const POST = route({ access: "person", body: ChatRequest }, async ({ request, body, person }) => {
+  const incognito = body.incognito === true;
   const stored = body.chatId ? await getChat(person.id, body.chatId) : null;
   if (body.chatId && !stored) return empty(404);
 
   // An existing chat keeps its own private mode; the request's is only for a new one.
-  const chat = stored ?? newChat(body);
-  const isNew = !stored;
+  const chat = incognito ? null : (stored ?? newChat(body));
+  const isNew = !incognito && !stored;
   const attachments = body.attachments ?? [];
 
   // The system prompt (PLAN.md section 9) knows what ural remembers about the
   // person, today's date, and the country the request came from, which picks
   // the emergency and crisis numbers. The country is used here and not kept.
   const [memories, history] = await Promise.all([
-    memoriesForPrompt(person.id),
-    stored ? loadHistory(person.id, chat.id, HISTORY_BUDGET_CHARS) : [],
+    incognito ? [] : memoriesForPrompt(person.id),
+    incognito
+      ? recentTurns(body.history ?? [], HISTORY_BUDGET_CHARS)
+      : stored
+        ? loadHistory(person.id, stored.id, HISTORY_BUDGET_CHARS)
+        : [],
   ]);
   const system = buildSystemPrompt({
     memories,
     date: new Date(),
     country: countryCode(request.headers),
+    incognito,
   });
 
   // The model is asked only for as long as someone listens: both the request
@@ -75,16 +85,19 @@ export const POST = route({ access: "person", body: ChatRequest }, async ({ requ
   request.signal.addEventListener("abort", () => upstream.abort(), { once: true });
 
   const reply: Reply = { text: "", model: null, sources: null };
-  const save = saveOnce(
-    {
-      personId: person.id,
-      chat: { id: chat.id, isNew, title: chat.title, privateMode: chat.privateMode },
-      // Stored: what was typed, and the files' names and types. File text
-      // and image data go to the model and nowhere else.
-      user: { content: body.text, attachments: attachmentInfo(attachments) },
-    },
-    reply,
-  );
+  const save = chat
+    ? saveOnce(
+        {
+          personId: person.id,
+          chat: { id: chat.id, isNew, title: chat.title, privateMode: chat.privateMode },
+          // Stored: what was typed, and the files' names and types. File text
+          // and image data go to the model and nowhere else.
+          user: { content: body.text, attachments: attachmentInfo(attachments) },
+        },
+        reply,
+      )
+    : // Incognito: there is nothing to store, and that always succeeds.
+      async () => true;
 
   const { body: stream, finished } = streamEvents(
     answerEvents({
@@ -101,6 +114,7 @@ export const POST = route({ access: "person", body: ChatRequest }, async ({ requ
       reply,
       save,
       remember: async (facts, forgets) => {
+        if (incognito) return 0;
         if (forgets.length > 0) await forgetMatching(person.id, forgets);
         return addMemories(person.id, facts);
       },
@@ -112,10 +126,12 @@ export const POST = route({ access: "person", body: ChatRequest }, async ({ requ
   // this finds nothing left to do. When the person leaves mid-answer, the
   // platform may drop any work not registered here, so this is what keeps the
   // function alive until the text that did arrive is stored.
-  after(async () => {
-    await finished;
-    await save();
-  });
+  if (!incognito) {
+    after(async () => {
+      await finished;
+      await save();
+    });
+  }
 
   return new Response(stream, { headers: NDJSON_HEADERS });
 });

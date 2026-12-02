@@ -34,6 +34,12 @@ export type CompletionInput = {
   messages: ModelMessage[];
   /** Zero-data-retention providers only (PLAN.md section 8.8). */
   privateMode: boolean;
+  /**
+   * Let the model think silently before it writes. Off, the first words come
+   * in well under a second instead of after about three (measured on the
+   * free models, 2 December 2026); on is worth the wait for code.
+   */
+  thinking: boolean;
   /** A stable pseudonymous id for the person (never their name or key). */
   personRef: string;
   signal: AbortSignal;

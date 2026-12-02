@@ -108,7 +108,7 @@ describe("the migrated database has the tables and columns of PLAN.md section 5"
       (await migratedColumns()).find((column) => column.table === table && column.name === name)
         ?.fallback;
 
-    expect(await fallback("people", "sound_on")).toBe("true");
+    expect(await fallback("people", "sound_on")).toBe("false");
     expect(await fallback("people", "active")).toBe("true");
     expect(await fallback("people", "is_admin")).toBe("false");
     expect(await fallback("chats", "private_mode")).toBe("false");

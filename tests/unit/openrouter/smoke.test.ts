@@ -19,6 +19,7 @@ it("streams text and ends with the model that answered", async () => {
     models: ["google/gemma-4-31b-it:free"],
     messages: [{ role: "user", content: "hello" }],
     privateMode: false,
+      thinking: false,
     personRef: "abc",
     signal: new AbortController().signal,
   })) {

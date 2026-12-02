@@ -12,17 +12,17 @@ async function soundOn(): Promise<boolean> {
 }
 
 test.describe("settings (PLAN.md 8.7)", () => {
-  test("the sound switch is on at first, and what it is set to is kept", async ({ page }) => {
+  test("the sound switch is off at first, and what it is set to is kept", async ({ page }) => {
     await openApp(page, "/settings");
     const sound = page.getByRole("switch", { name: "Sound" });
-    await expect(sound).toHaveAttribute("aria-checked", "true");
+    await expect(sound).toHaveAttribute("aria-checked", "false");
 
     await sound.click();
 
-    await expect(sound).toHaveAttribute("aria-checked", "false");
-    await expect.poll(soundOn).toBe(false);
+    await expect(sound).toHaveAttribute("aria-checked", "true");
+    await expect.poll(soundOn).toBe(true);
     await page.reload();
-    await expect(page.getByRole("switch", { name: "Sound" })).toHaveAttribute("aria-checked", "false");
+    await expect(page.getByRole("switch", { name: "Sound" })).toHaveAttribute("aria-checked", "true");
   });
 
   test("Replay intro plays the intro again, and Escape ends it", async ({ page }) => {

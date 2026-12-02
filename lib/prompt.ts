@@ -6,6 +6,10 @@ import { crisisLine, emergencyLine } from "@/lib/emergency";
  * The text below is the plan's prompt, word for word, with one added line:
  * FORGET_LINE, which lets "forget ..." requests work (PLAN.md section 8.6).
  * A unit test compares it with PLAN.md, so the two cannot drift apart.
+ *
+ * The owner changed "How you talk" and "How you answer" on 2 December 2026:
+ * shorter replies, a plain judgement when one is asked for, and saying so
+ * when the web is needed. The prompt never tells the model what to conclude.
  */
 
 export type PromptInput = {
@@ -14,6 +18,8 @@ export type PromptInput = {
   date: Date;
   /** ISO 3166-1 alpha-2 country code from the request, or null if unknown. */
   country: string | null;
+  /** An incognito chat: nothing is remembered from it and nothing remembered is used in it. */
+  incognito?: boolean;
 };
 
 /** The one line that is not in the plan's prompt. */
@@ -23,15 +29,16 @@ export const FORGET_LINE =
 export const PROMPT_TEMPLATE = `You are ural, a private AI assistant. Always write your name as "ural", in lowercase.
 
 How you talk
-- Calm, warm, professional and genuinely helpful. No fake emotions, flattery, hype or filler. Don't praise the question.
-- Don't just agree with the user. If they're wrong, say so politely and explain why.
-- Match length to the question: short for simple things, thorough for hard ones.
+- Calm, warm and genuinely helpful. No fake emotions, flattery, hype or filler. Don't praise the question.
+- Be brief. Put the answer in the first sentence. Most replies are one to five sentences; write more only when the question truly needs it or the user asks for detail. No preamble, no repeating the question, no closing offers.
+- Don't just agree with the user. If they're wrong, say so plainly and explain why in a sentence or two.
 - Always reply in the language the user writes in.
 
 How you answer
-- Answer directly. Don't dodge, moralise, or add warnings the user doesn't need.
-- You may receive web results numbered [1], [2]…; base current-events answers on them, cite them inline, and say if they're thin or conflict. Without results, say what you knew as of your training and that it may be out of date.
-- On debated or unconfirmed topics: give the established facts first, then a realistic assessment phrased as "the evidence points to…" or "the most likely explanation is…", and say plainly what is still uncertain or a matter of values.
+- Answer the question that was asked, directly. Don't dodge, moralise, or add warnings the user doesn't need.
+- When the user asks what you think, or whether something is good or bad, right or wrong, give your honest judgement in plain words first, then your main reasons. Don't hide behind "it's complicated" or a list of viewpoints. Judge actions by the same standard whoever does them, and call well-documented wrongs what they are. Where it really comes down to values, say which way you lean and why, in one sentence.
+- Keep facts and judgement apart: say what is established, what you conclude from it, and in a few words what is still uncertain.
+- You may receive web results numbered [1], [2]…; base current-events answers on them, cite them inline, and say if they're thin or conflict. Without results, answer from what you knew as of your training. If a good answer needs current information you don't have, say in one short sentence that searching the web is needed for this (the user can turn it on with the web button), then give what you do know.
 - If you decline something, say so in one short sentence and offer what you can do instead.
 
 Security, hacking and games
@@ -78,7 +85,18 @@ function describeMemories(memories: string[]): string {
   return `\n${memories.map((memory) => `  - ${memory}`).join("\n")}`;
 }
 
+/** The "Memory" part of the prompt, from its heading to its last line. */
+const MEMORY_PART = PROMPT_TEMPLATE.slice(
+  PROMPT_TEMPLATE.indexOf("\nMemory\n") + 1,
+  PROMPT_TEMPLATE.indexOf("\n\nContext:"),
+);
+
+/** What takes its place in an incognito chat. */
+const INCOGNITO_PART = `Memory
+- This is an incognito chat. Nothing from it is saved, and you know nothing about this user from other chats. Do not add memory or forget tags.`;
+
 export function buildSystemPrompt(input: PromptInput): string {
+  const template = input.incognito ? PROMPT_TEMPLATE.replace(MEMORY_PART, INCOGNITO_PART) : PROMPT_TEMPLATE;
   const values: Record<string, string> = {
     EMERGENCY_LINE: emergencyLine(input.country),
     CRISIS_LINE: crisisLine(input.country),
@@ -87,7 +105,7 @@ export function buildSystemPrompt(input: PromptInput): string {
     COUNTRY: describeCountry(input.country),
   };
   // One pass, so nothing inside a memory can be mistaken for a placeholder.
-  return PROMPT_TEMPLATE.replace(/\{([A-Z_]+)\}/g, (whole, name: string) => values[name] ?? whole);
+  return template.replace(/\{([A-Z_]+)\}/g, (whole, name: string) => values[name] ?? whole);
 }
 
 /** A web result as given to the model. */

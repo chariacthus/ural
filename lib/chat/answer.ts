@@ -1,7 +1,7 @@
 import "server-only";
 import { createTagStripper } from "@/lib/memory/tags";
 import { classifyMessage, pickModels } from "@/lib/models";
-import { getDailyUsage, getFreeModels, streamCompletion } from "@/lib/openrouter";
+import { getDailyUsage, getFreeModels, knownDailyUsage, streamCompletion } from "@/lib/openrouter";
 import { formatWebResults } from "@/lib/prompt";
 import { toSources, webSearch } from "@/lib/search/tavily";
 import { searchQuery, shouldSearch } from "@/lib/search/trigger";
@@ -18,7 +18,8 @@ import type { HistoryTurn } from "./store";
  */
 
 export type AnswerInput = {
-  chat: ChatSummary;
+  /** Null for an incognito chat. */
+  chat: ChatSummary | null;
   isNew: boolean;
   /** What the person typed and attached. */
   text: string;
@@ -57,30 +58,34 @@ async function noAnswer(code: ChatErrorCode): Promise<StreamEvent> {
 /** Everything after `start`. Its last event is always the final one. */
 async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
   const { chat, reply, text, attachments } = input;
+  const privateMode = chat?.privateMode ?? false;
 
-  const usage = await getDailyUsage();
+  // The counter as last read, without asking OpenRouter again: that would
+  // delay every answer. If it is out of date, OpenRouter itself refuses.
+  const usage = knownDailyUsage();
   if (usage && usage.used >= usage.limit) {
     yield failed("limit", usage.resetsAt);
     return;
   }
 
   const hasImage = attachments.some((attachment) => attachment.kind === "image");
+  const kind = classifyMessage(text, hasImage);
   const pick = pickModels({
-    kind: classifyMessage(text, hasImage),
+    kind,
     catalog: await getFreeModels(),
     requested: input.requestedModel,
-    privateMode: chat.privateMode,
+    privateMode,
   });
   if (!pick.ok) {
     yield failed(pick.problem);
     return;
   }
 
-  // The web (PLAN.md section 8.3): on request, or when the message is about
-  // something current. Never for an emergency, and in a private chat only on
-  // request, because the message itself is the search query.
+  // The web (PLAN.md section 8.3): only when the person asked for it. The
+  // message itself is the search query, so ural never sends it to a search
+  // service on its own: the browser asks first. Never for an emergency.
   let web = "";
-  if (shouldSearch({ text, webRequested: input.webRequested, auto: !chat.privateMode })) {
+  if (shouldSearch({ text, webRequested: input.webRequested })) {
     yield { type: "searching" };
     const results = await webSearch(searchQuery(text), input.signal);
     if (results.length > 0) {
@@ -106,7 +111,9 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
   const completion = streamCompletion({
     models: pick.models,
     messages: buildModelMessages({ system: input.system, web, history: input.history, text, attachments }),
-    privateMode: chat.privateMode,
+    privateMode,
+    // Code is worth a model's silent thinking; everything else should start at once.
+    thinking: kind === "coding",
     personRef: input.personRef,
     signal: input.signal,
   });

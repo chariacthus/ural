@@ -48,6 +48,24 @@ export async function getDailyUsage(options?: { fresh?: boolean }): Promise<Usag
 }
 
 /**
+ * The counter as last read, however old, without asking OpenRouter. Null if
+ * it has not been read since the last answer. For the check before an answer,
+ * which must not cost the person a round trip.
+ */
+export function knownDailyUsage(): UsageInfo | null {
+  return cached?.usage ?? null;
+}
+
+/**
+ * A request has just gone to a model, so the count has moved: the next
+ * getDailyUsage() asks OpenRouter again. The old reading stays available to
+ * knownDailyUsage() until then.
+ */
+export function markUsageStale(): void {
+  if (cached) cached = { ...cached, readAt: 0 };
+}
+
+/**
  * Forgets the cached reading. Called after every request to a model, since
  * that request has moved the counter; also used by tests.
  */

@@ -5,7 +5,7 @@ import { assertFreeModels, FREE_ROUTER } from "./free";
 import { apiUrl, authorization } from "./http";
 import { readChatStream } from "./sse";
 import type { CompletionEvent, CompletionInput } from "./types";
-import { getDailyUsage, resetUsageCache } from "./usage";
+import { getDailyUsage, markUsageStale } from "./usage";
 
 /**
  * How long OpenRouter may take to start answering. Generous, because free
@@ -50,7 +50,7 @@ export async function* streamCompletion(input: CompletionInput): AsyncGenerator<
     }
   } finally {
     // A request has gone out, so today's count has moved: read it afresh next time.
-    resetUsageCache();
+    markUsageStale();
   }
 
   if (outcome.kind === "done") {
@@ -108,6 +108,7 @@ async function open(input: CompletionInput, models: string[]): Promise<Opened> {
         messages: input.messages,
         stream: true,
         user: input.personRef,
+        ...(input.thinking ? {} : { reasoning: { enabled: false } }),
         ...(input.privateMode ? { provider: { zdr: true, data_collection: "deny" } } : {}),
       }),
     });

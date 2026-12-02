@@ -95,7 +95,7 @@ test.describe("the schema the migrations create (PLAN.md section 5)", () => {
     expect(rows[0]).toEqual({
       is_admin: false,
       active: true,
-      sound_on: true,
+      sound_on: false,
       intro_seen_at: null,
     });
   });

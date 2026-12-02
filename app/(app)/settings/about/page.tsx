@@ -38,7 +38,7 @@ function About() {
             Your key, but only as a scrambled fingerprint (a hash). The key itself is not kept
             and cannot be read back.
           </li>
-          <li>Your chats: the messages you type and ural&apos;s answers.</li>
+          <li>Your chats: the messages you type and ural&apos;s answers (not incognito chats).</li>
           <li>Your memory: the short facts ural keeps about you.</li>
           <li>When you were last active, and whether you have seen the intro.</li>
         </ul>
@@ -66,13 +66,15 @@ function About() {
           <li>
             <strong className="font-semibold text-fg">OpenRouter and the model&apos;s provider.</strong>{" "}
             Each message, with recent messages from the same chat and your memory, is sent to
-            OpenRouter, which passes it to the company running the model that answers.
+            OpenRouter, which passes it to the company running the model that answers. Some
+            providers of free models may store what they receive or use it to train their
+            models.
           </li>
           <li>
             <strong className="font-semibold text-fg">Tavily.</strong> When an answer uses the
-            web, your message is sent to Tavily as the search query. That happens when you
-            press the web chip, or when your message is about something current. In a private
-            chat it only happens when you press the web chip.
+            web, your message is sent to Tavily as the search query. That only happens when you
+            turn web search on for a message: with the web button, or by saying yes when ural
+            asks whether to search.
           </li>
           <li>
             <strong className="font-semibold text-fg">Vercel</strong> hosts the site. It keeps
@@ -85,12 +87,15 @@ function About() {
         </ul>
       </Section>
 
-      <Section title="Private mode">
+      <Section title="Incognito chat">
         <p>
-          Private mode is a switch on each chat, and it is off by default. When it is off, some
-          providers of free models may store your messages or use them to train their models.
-          When it is on, ural only uses providers that promise to keep nothing. Few free models
-          offer that, so in private mode ural may tell you that no model is available.
+          An incognito chat is never saved: not the chat, not a single message, and nothing from
+          it goes into your memory. What ural remembers about you is not used in it either. It
+          exists only on your screen, so once you leave it, it is gone for good.
+        </p>
+        <p className="mt-3">
+          Your messages are still sent to OpenRouter and the model&apos;s provider so that ural
+          can answer. Incognito means that ural keeps nothing, not that the provider does.
         </p>
       </Section>
 

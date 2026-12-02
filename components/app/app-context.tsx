@@ -42,6 +42,8 @@ type AppState = {
   refreshUsage: () => Promise<void>;
   /** True when today's requests are used up. */
   limitReached: boolean;
+  /** Whether web search is set up on this site at all. */
+  webAvailable: boolean;
 
   /**
    * Changes every time the person asks for a new chat. The home page uses it
@@ -66,10 +68,13 @@ async function fetchChats(): Promise<ChatSummary[] | null> {
   }
 }
 
-/** Today's counter (null when the server does not know it), or undefined if the request failed. */
-async function fetchUsage(): Promise<UsageInfo | null | undefined> {
+type Status = { usage: UsageInfo | null; web: boolean };
+
+/** Today's counter (null when the server does not know it) and whether web search is set up; undefined if the request failed. */
+async function fetchStatus(): Promise<Status | undefined> {
   try {
-    return (await getJson<{ usage: UsageInfo | null }>("/api/usage")).usage;
+    const status = await getJson<{ usage: UsageInfo | null; web?: boolean }>("/api/usage");
+    return { usage: status.usage, web: status.web === true };
   } catch {
     return undefined;
   }
@@ -84,6 +89,7 @@ type Props = {
 export function AppProvider({ person, initialChats, children }: Props) {
   const [chats, setChats] = useState(initialChats);
   const [usage, setUsage] = useState<UsageInfo | null>(null);
+  const [webAvailable, setWebAvailable] = useState(false);
   const [newChatKey, setNewChatKey] = useState(0);
   const lastFetch = useRef(0);
 
@@ -93,8 +99,10 @@ export function AppProvider({ person, initialChats, children }: Props) {
   }, []);
 
   const refreshUsage = useCallback(async () => {
-    const latest = await fetchUsage();
-    if (latest !== undefined) setUsage(latest);
+    const latest = await fetchStatus();
+    if (latest === undefined) return;
+    setUsage(latest.usage);
+    setWebAvailable(latest.web);
   }, []);
 
   const upsertChat = useCallback((chat: ChatSummary) => {
@@ -116,8 +124,10 @@ export function AppProvider({ person, initialChats, children }: Props) {
     let active = true;
 
     function sync(includeChats: boolean) {
-      void fetchUsage().then((latest) => {
-        if (active && latest !== undefined) setUsage(latest);
+      void fetchStatus().then((latest) => {
+        if (!active || latest === undefined) return;
+        setUsage(latest.usage);
+        setWebAvailable(latest.web);
       });
       if (!includeChats) return;
       void fetchChats().then((list) => {
@@ -156,10 +166,11 @@ export function AppProvider({ person, initialChats, children }: Props) {
       usage,
       refreshUsage,
       limitReached: usage !== null && usage.used >= usage.limit,
+      webAvailable,
       newChatKey,
       startNewChat,
     }),
-    [person, chats, refreshChats, upsertChat, patchChat, removeChat, usage, refreshUsage, newChatKey, startNewChat],
+    [person, chats, refreshChats, upsertChat, patchChat, removeChat, usage, refreshUsage, webAvailable, newChatKey, startNewChat],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

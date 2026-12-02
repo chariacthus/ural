@@ -3,6 +3,7 @@ import {
   looksLikeEmergency,
   looksTimeSensitive,
   searchQuery,
+  shouldOfferSearch,
   shouldSearch,
 } from "@/lib/search/trigger";
 
@@ -45,14 +46,22 @@ describe("when ural searches the web (PLAN.md section 8.3)", () => {
 
   it("never searches for an emergency, even when the web chip is on", () => {
     const text = "there is a fire in my building right now, latest news?";
-    expect(shouldSearch({ text, webRequested: true, auto: true })).toBe(false);
+    expect(shouldSearch({ text, webRequested: true })).toBe(false);
+    expect(shouldOfferSearch(text)).toBe(false);
   });
 
-  it("searches on request, and by itself only when allowed to", () => {
-    expect(shouldSearch({ text: "tell me a joke", webRequested: true, auto: false })).toBe(true);
-    expect(shouldSearch({ text: "latest news", webRequested: false, auto: true })).toBe(true);
-    expect(shouldSearch({ text: "latest news", webRequested: false, auto: false })).toBe(false);
-    expect(shouldSearch({ text: "tell me a joke", webRequested: false, auto: true })).toBe(false);
+  it("searches only when the person asked for it, never by itself", () => {
+    expect(shouldSearch({ text: "tell me a joke", webRequested: true })).toBe(true);
+    expect(shouldSearch({ text: "latest news", webRequested: true })).toBe(true);
+    expect(shouldSearch({ text: "latest news", webRequested: false })).toBe(false);
+    expect(shouldSearch({ text: "   ", webRequested: true })).toBe(false);
+  });
+
+  it("offers a search for a question about something current, and for nothing else", () => {
+    expect(shouldOfferSearch("what is the latest news")).toBe(true);
+    expect(shouldOfferSearch("hvad sker der i dag")).toBe(true);
+    expect(shouldOfferSearch("tell me a joke")).toBe(false);
+    expect(shouldOfferSearch("")).toBe(false);
   });
 
   it("makes a one-line query of sensible length", () => {

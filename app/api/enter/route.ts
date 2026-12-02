@@ -58,10 +58,12 @@ export const POST = route({ access: "public", body: Body }, async ({ request, bo
     .where(eq(people.keyHash, keyHash))
     .limit(1);
 
+  // Records of wrong keys older than a day are of no use to anyone: tidy
+  // them away whenever a key is looked at, so none is kept for long.
+  await forgetOldAttempts();
+
   if (!person || !person.active || !safeEqualHex(person.keyHash, keyHash)) {
     if (attempt.lockSeconds === 0) return empty(401);
-    // This was the fifth wrong key. Use the moment to tidy away old records.
-    await forgetOldAttempts();
     return locked(attempt.lockSeconds);
   }
 

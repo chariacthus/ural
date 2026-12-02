@@ -48,9 +48,9 @@ type Props = {
   blocked?: boolean;
   onSend: (text: string, attachments: Attachment[]) => void;
   onStop: () => void;
-  /** The "web" chip: search the web for the next message. */
+  /** The "web" chip: search the web for the next message. Without `onWeb` there is no chip. */
   web: boolean;
-  onWeb: (on: boolean) => void;
+  onWeb?: (on: boolean) => void;
   /** The model chip. */
   modelChip: ReactNode;
   /** Shown above the pill: a calm notice, an error with a retry. */
@@ -284,14 +284,16 @@ export function Composer(props: Props) {
             >
               <PlusIcon className={reading ? "animate-pulse" : ""} />
             </IconButton>
-            <Chip
-              active={props.web}
-              aria-pressed={props.web}
-              onClick={() => props.onWeb(!props.web)}
-              icon={<GlobeIcon className="size-4" />}
-            >
-              web
-            </Chip>
+            {props.onWeb && (
+              <Chip
+                active={props.web}
+                aria-pressed={props.web}
+                onClick={() => props.onWeb?.(!props.web)}
+                icon={<GlobeIcon className="size-4" />}
+              >
+                web
+              </Chip>
+            )}
             {props.modelChip}
             <div className="flex-1" />
             {voice.kind !== "hidden" && (
