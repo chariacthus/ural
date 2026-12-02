@@ -1,4 +1,5 @@
 import { AdminPage } from "./support/admin";
+import { ChatScreen, openApp, openSidebar } from "./support/app";
 import { addPerson } from "./support/db";
 import { EntryScreen, expectInsideApp } from "./support/entry";
 import { OWNER_KEY } from "./support/env";
@@ -96,4 +97,59 @@ test.describe("on a phone: admin page", () => {
 
     await expect(admin.switchOf("mira")).not.toBeChecked();
   });
+});
+
+test.describe("on a phone: the chat and the pages around it", () => {
+  test("a new chat: every control is at least 44 by 44 px, and nothing sticks out sideways", async ({ page }) => {
+    await openApp(page);
+    await expect(new ChatScreen(page).box).toBeVisible();
+
+    expect(await touchTargetCount(page)).toBeGreaterThanOrEqual(8);
+    expect(await smallTouchTargets(page)).toEqual([]);
+    expect(await horizontalOverflow(page)).toEqual([]);
+  });
+
+  test("a long answer with a table and code stays inside the screen", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("[[long]] tell me everything");
+
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+    expect(await smallTouchTargets(page)).toEqual([]);
+  });
+
+  test("an attached file's chip and the message it belongs to stay inside the screen", async ({ page }) => {
+    await openApp(page);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: `${"a-very-long-file-name-".repeat(6)}.md`,
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Notes\n\nSome text.\n"),
+    });
+    await expect(page.getByRole("list", { name: "Attached files" })).toBeVisible();
+
+    expect(await smallTouchTargets(page)).toEqual([]);
+    expect(await horizontalOverflow(page)).toEqual([]);
+  });
+
+  test("the menu: every control is at least 44 by 44 px", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("a chat for the list");
+    await openSidebar(page);
+
+    expect(await smallTouchTargets(page)).toEqual([]);
+    expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(390);
+  });
+
+  for (const [name, path] of [
+    ["settings", "/settings"],
+    ["memory", "/memory"],
+    ["about and privacy", "/settings/about"],
+  ] as const) {
+    test(`${name}: every control is at least 44 by 44 px, and nothing sticks out sideways`, async ({ page }) => {
+      await openApp(page, path);
+      await expect(page.getByRole("heading", { level: 1 })).toBeVisible();
+
+      expect(await smallTouchTargets(page)).toEqual([]);
+      expect(await horizontalOverflow(page)).toEqual([]);
+    });
+  }
 });

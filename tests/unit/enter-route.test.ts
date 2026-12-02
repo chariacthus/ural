@@ -481,8 +481,9 @@ describe("the ural_wait cookie: a hint for drawing the draining line after a rel
     const cookie = browser.cookies!.writtenCookie("ural_wait")!;
     expect(cookie.value).toMatch(/^[0-9]+$/);
     expect(Number(cookie.value)).toBeGreaterThanOrEqual(nowInSeconds() + seconds - 5);
-    expect(Number(cookie.value)).toBeLessThanOrEqual(nowInSeconds() + seconds);
-    expect(cookie.options).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: seconds });
+    // Rounded up to the next whole second: the hint never ends before the lock does.
+    expect(Number(cookie.value)).toBeLessThanOrEqual(nowInSeconds() + seconds + 1);
+    expect(cookie.options).toMatchObject({ httpOnly: true, sameSite: "lax", path: "/", maxAge: seconds + 1 });
     expect(cookiesSet()).toEqual(["ural_wait"]);
   });
 
@@ -501,9 +502,9 @@ describe("the ural_wait cookie: a hint for drawing the draining line after a rel
     const seconds = retryAfter(await enter("not the key"));
 
     const cookie = browser.cookies!.writtenCookie("ural_wait")!;
-    expect(cookie.options.maxAge).toBe(seconds);
+    expect(cookie.options.maxAge).toBe(seconds + 1);
     expect(Number(cookie.value)).toBeGreaterThan(nowInSeconds() + 5 * MINUTES - 10);
-    expect(Number(cookie.value)).toBeLessThanOrEqual(nowInSeconds() + 5 * MINUTES);
+    expect(Number(cookie.value)).toBeLessThanOrEqual(nowInSeconds() + 5 * MINUTES + 1);
   });
 
   test("a wrong key that does not lock leaves a cookie from an earlier lock alone", async () => {

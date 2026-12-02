@@ -255,7 +255,7 @@ export function Composer(props: Props) {
             maxLength={MAX_TEXT_CHARS}
             disabled={blocked}
             enterKeyHint="send"
-            className="block max-h-[200px] w-full resize-none bg-transparent px-2 py-2 text-base leading-6 text-fg outline-none placeholder:text-muted disabled:opacity-50"
+            className="block max-h-[200px] w-full resize-none bg-transparent px-2 py-2 text-base leading-6 text-fg outline-none placeholder:text-muted disabled:opacity-50 pointer-coarse:py-2.5"
           />
           {interim && (
             <p aria-live="polite" className="px-2 pb-1 text-sm text-muted">

@@ -16,15 +16,28 @@ models only, through OpenRouter. The full spec is in [PLAN.md](PLAN.md).
 | M6 finish (settings, delete my data, privacy page, security headers, manifest) | done |
 
 Everything was built and tested against a local Postgres and local stand-ins
-for OpenRouter and Tavily. **Nothing has run against the real services or on
-Vercel yet.** What still has to be tried with real accounts:
+for OpenRouter and Tavily.
 
-- A real answer from a free OpenRouter model, with the key's credit limit at $0.
+Tried against the real OpenRouter on 2 December 2026, through ural's own chat
+route: the daily counter, the list of free models, streamed answers, a
+picture and a text file as attachments, memory (the model's tags are stripped
+and saved), the emergency number of the visitor's country, and private mode
+(which correctly reported that no free model offers it today).
+
+Still to be tried with real accounts:
+
+- A key whose credit limit is $0. The key used for the test above had no
+  limit set, so whether OpenRouter serves free models to a $0 key is still
+  an open question. If the chat says "ural isn't set up yet", raise the
+  key's limit to $1: with no credits bought, nothing can be spent.
 - A real Tavily search.
 - The first deployment on Vercel with the Neon database.
 - The microphone: it needs a desktop Chrome that can recognise speech on the
   device, which the test browser cannot.
 - The intro's sound, heard by a person, and the intro on a real phone.
+
+Known behaviour: OpenRouter's counter of free messages runs a few minutes
+behind, so the number in the top bar can lag after a message.
 
 ## Run locally
 

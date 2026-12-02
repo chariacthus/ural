@@ -45,6 +45,21 @@ broken:
 
 - Check: `npm run lint`, `npm run typecheck`, `npm run build`, `npm test`,
   `npm run test:e2e`.
+- `npm test` uses the `ural_test` database, `npm run test:e2e` uses
+  `ural_test_e2e` and starts its own server on port 3210 with stand-ins for
+  OpenRouter and Tavily on 3211 and 3212. Never run two browser runs at once,
+  and stop a leftover `next-server` on 3210 before starting one.
+- Tests never reach the real OpenRouter or Tavily. `tests/mocks/` holds the
+  stand-ins; a word in double square brackets in a message (`[[down]]`,
+  `[[memory:a fact]]`, `[[echo-request]]`) tells the model stand-in how to
+  answer.
+- The intro lives in `components/intro/`. Only `index.ts` may be imported by
+  the rest of the app: everything else, GSAP included, must stay behind its
+  dynamic `import()`.
+- The entry screen and the wordless error pages have no heading on purpose
+  (hard rule 2). Every other page has exactly one `<h1>`.
+- On phones every control is at least 44 px: use `pointer-coarse:h-11`, or
+  the `hit-44` class for a small control that should keep its size.
 - Local database: `scripts/local-db.sh start` (Postgres on port 54330), then
   `npm run db:migrate`. `.env.local` holds local-only values.
 - Keep `README.md` current (status table, how to run, env vars, deploy).

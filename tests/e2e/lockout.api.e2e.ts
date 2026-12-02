@@ -148,13 +148,14 @@ test.describe("the ural_wait cookie (a hint for the entry screen, not the lock)"
     const cookie = waitCookieSet(locked)!;
     expect(cookie, "the 429 sets ural_wait").toBeDefined();
     expect(cookie).toEqual(
-      expect.arrayContaining(["httponly", "secure", "samesite=lax", "path=/", `max-age=${retryAfter}`]),
+      // A second longer than the lock: the hint must never end before the lock does.
+      expect.arrayContaining(["httponly", "secure", "samesite=lax", "path=/", `max-age=${retryAfter + 1}`]),
     );
     expect(cookie[0]).toMatch(/^ural_wait=[0-9]+$/);
     const until = Number(cookie[0].split("=")[1]);
     const now = Date.now() / 1000;
     expect(until).toBeGreaterThan(now + retryAfter - 10);
-    expect(until).toBeLessThanOrEqual(now + retryAfter + 1);
+    expect(until).toBeLessThanOrEqual(now + retryAfter + 2);
     // It is the only cookie: a locked visitor gets no session.
     expect(setCookies(locked.headersArray())).toHaveLength(1);
   });
@@ -175,7 +176,7 @@ test.describe("the ural_wait cookie (a hint for the entry screen, not the lock)"
     const retryAfter = Number(answer.headers()["retry-after"]);
     expect(retryAfter).toBeGreaterThan(5 * 60 - 10);
     expect(retryAfter).toBeLessThanOrEqual(5 * 60);
-    expect(waitCookieSet(answer)).toEqual(expect.arrayContaining([`max-age=${retryAfter}`]));
+    expect(waitCookieSet(answer)).toEqual(expect.arrayContaining([`max-age=${retryAfter + 1}`]));
   });
 
   test("entering takes it away again", async ({ request }) => {

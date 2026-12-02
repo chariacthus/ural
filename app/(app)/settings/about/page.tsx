@@ -21,7 +21,7 @@ function About() {
   return (
     <main className="mx-auto w-full max-w-2xl flex-1 px-4 py-8">
       <p className="text-sm text-muted">
-        <Link href="/settings" className="underline underline-offset-4 hover:text-fg">
+        <Link href="/settings" className="hit-44 underline underline-offset-4 hover:text-fg">
           Settings
         </Link>
       </p>

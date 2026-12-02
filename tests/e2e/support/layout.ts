@@ -20,6 +20,16 @@ export function smallTouchTargets(page: Page): Promise<string[]> {
       const box = element.getBoundingClientRect();
       if (box.width === 0 && box.height === 0) continue; // not shown
       if (getComputedStyle(element).visibility === "hidden") continue;
+      // A link inside a sentence is as tall as its line of text, and may be:
+      // the accessibility guidelines exempt it (WCAG 2.5.8, "inline").
+      const sentence = element.parentElement?.innerText.trim() ?? "";
+      if (
+        element.tagName === "A" &&
+        getComputedStyle(element).display === "inline" &&
+        sentence.length > element.innerText.trim().length
+      ) {
+        continue;
+      }
       // A small control may carry an invisible, larger area that takes the
       // touch (the `hit-44` class in app/globals.css): that area counts.
       let { width, height } = box;

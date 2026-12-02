@@ -45,6 +45,14 @@ test("the cookie is called ural_wait", () => {
 });
 
 describe("rememberLock", () => {
+  test("never says the lock ends before it really does", async () => {
+    const realEnd = nowInSeconds() + 3;
+
+    await rememberLock(3);
+
+    expect(Number(browser.cookies!.writtenCookie("ural_wait")!.value)).toBeGreaterThanOrEqual(realEnd);
+  });
+
   test("stores the end of the lock in whole seconds since 1970, in a cookie that ends with the lock", async () => {
     const before = Math.floor(nowInSeconds());
 
@@ -53,12 +61,13 @@ describe("rememberLock", () => {
     const cookie = browser.cookies!.writtenCookie("ural_wait")!;
     expect(cookie.value).toMatch(/^[0-9]+$/);
     expect(Number(cookie.value)).toBeGreaterThanOrEqual(before + 10 * MINUTES);
-    expect(Number(cookie.value)).toBeLessThanOrEqual(Math.floor(nowInSeconds()) + 10 * MINUTES);
+    expect(Number(cookie.value)).toBeLessThanOrEqual(Math.ceil(nowInSeconds()) + 10 * MINUTES);
     expect(cookie.options).toMatchObject({
       httpOnly: true,
       sameSite: "lax",
       path: "/",
-      maxAge: 10 * MINUTES,
+      // A second longer than the lock, so the hint never ends before it.
+      maxAge: 10 * MINUTES + 1,
     });
     expect(cookie.options).not.toHaveProperty("domain");
   });
@@ -68,7 +77,7 @@ describe("rememberLock", () => {
 
     const left = await lockSecondsLeft();
     expect(left).toBeGreaterThan(10 * MINUTES - 5);
-    expect(left).toBeLessThanOrEqual(10 * MINUTES);
+    expect(left).toBeLessThanOrEqual(10 * MINUTES + 1);
   });
 });
 

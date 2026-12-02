@@ -96,7 +96,7 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
           type="button"
           onClick={replay}
           disabled={playing}
-          className="h-10 shrink-0 rounded-full bg-raised px-4 text-sm font-medium hover:bg-line-strong disabled:opacity-50"
+          className="h-10 shrink-0 rounded-full bg-raised px-4 pointer-coarse:h-11 text-sm font-medium hover:bg-line-strong disabled:opacity-50"
         >
           Replay intro
         </button>
@@ -110,7 +110,7 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
           </div>
           <Link
             href="/memory"
-            className="flex h-10 shrink-0 items-center rounded-full bg-raised px-4 text-sm font-medium hover:bg-line-strong"
+            className="flex h-10 shrink-0 items-center rounded-full bg-raised px-4 pointer-coarse:h-11 text-sm font-medium hover:bg-line-strong"
           >
             Open memory
           </Link>
@@ -129,7 +129,7 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
             <button
               type="button"
               onClick={() => setDeleting("confirm")}
-              className="h-10 shrink-0 rounded-full border border-danger px-4 text-sm font-medium text-danger hover:bg-danger/10"
+              className="h-10 shrink-0 rounded-full border border-danger px-4 pointer-coarse:h-11 text-sm font-medium text-danger hover:bg-danger/10"
             >
               Delete…
             </button>
@@ -150,7 +150,7 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
                 type="button"
                 onClick={() => void deleteEverything()}
                 disabled={deleting === "working"}
-                className="h-10 rounded-full bg-danger px-4 text-sm font-semibold text-canvas disabled:opacity-50"
+                className="h-10 rounded-full bg-danger px-4 pointer-coarse:h-11 text-sm font-semibold text-canvas disabled:opacity-50"
               >
                 {deleting === "working" ? "Deleting…" : "Yes, delete everything"}
               </button>
@@ -159,7 +159,7 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
                 autoFocus
                 onClick={() => setDeleting("idle")}
                 disabled={deleting === "working"}
-                className="h-10 rounded-full bg-raised px-4 text-sm font-medium hover:bg-line-strong disabled:opacity-50"
+                className="h-10 rounded-full bg-raised px-4 pointer-coarse:h-11 text-sm font-medium hover:bg-line-strong disabled:opacity-50"
               >
                 Cancel
               </button>
@@ -179,7 +179,7 @@ export function SettingsPanel({ soundOn }: { soundOn: boolean }) {
       </section>
 
       <p className="mt-3">
-        <Link href="/settings/about" className="underline underline-offset-4">
+        <Link href="/settings/about" className="hit-44 underline underline-offset-4">
           About and privacy
         </Link>
       </p>

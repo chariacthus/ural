@@ -13,8 +13,10 @@ import { LOCK_SECONDS } from "./rate-limit";
 
 /** Remembers in the browser that entry is locked for `seconds` more. */
 export async function rememberLock(seconds: number): Promise<void> {
-  const until = Math.floor(Date.now() / 1000) + seconds;
-  (await cookies()).set(WAIT_COOKIE, String(until), cookieOptions(seconds));
+  // Rounded up, never down: the screen must not unlock before the server
+  // does, or a quick person's correct key would be refused once more.
+  const until = Math.ceil(Date.now() / 1000) + seconds;
+  (await cookies()).set(WAIT_COOKIE, String(until), cookieOptions(seconds + 1));
 }
 
 export async function forgetLock(): Promise<void> {

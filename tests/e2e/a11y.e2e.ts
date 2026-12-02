@@ -43,8 +43,10 @@ test.describe("accessibility (PLAN.md 6)", () => {
 
   test("the entry screen while locked", async ({ page }) => {
     await lockOut(page.request);
-    await page.goto("/");
-    await expect(page.getByPlaceholder("key", { exact: true })).toBeDisabled();
+    const entry = new EntryScreen(page);
+    // open() waits until the screen is really shown, not only on its way in.
+    await entry.open();
+    await expect(entry.input).toBeDisabled();
     await expectAccessible(page, WORDLESS);
   });
 
