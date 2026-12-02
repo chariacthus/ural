@@ -10,7 +10,8 @@ import { z } from "zod";
  *   PATCH  /api/chats/[id]           ChatChange -> { chat: ChatSummary }
  *   DELETE /api/chats/[id]           204
  *   GET    /api/chats/[id]/messages  { chat: ChatSummary, messages: ChatMessage[] }
- *   GET    /api/search?q=            { hits: SearchHit[] }
+ *   POST   /api/search { q }         { hits: SearchHit[] }   (a POST so that what
+ *                                    was searched for is never in a logged address)
  *   GET    /api/usage                { usage: UsageInfo | null }
  *   GET    /api/models               { models: ModelInfo[] }
  */
@@ -120,7 +121,7 @@ export const CHAT_ERROR_TEXT: Record<ChatErrorCode, string> = {
     "No free model can answer in private mode right now. Choose another model, or turn private mode off for this chat.",
   "too-long": "This is too long for the model. Try a shorter message or start a new chat.",
   blocked: "The model's provider declined to answer that.",
-  setup: "ural isn't set up yet: the owner needs to check the OpenRouter key.",
+  setup: "ural isn't set up yet: the owner needs to check the OpenRouter key and its privacy settings.",
   unknown: "Something went wrong. Try again.",
 };
 
@@ -157,6 +158,8 @@ export const ChatChange = z
   })
   .refine((c) => c.title !== undefined || c.privateMode !== undefined);
 export type ChatChange = z.infer<typeof ChatChange>;
+
+export const SearchRequest = z.object({ q: z.string().max(MAX_SEARCH_CHARS) });
 
 export type SearchHit = {
   chatId: string;
