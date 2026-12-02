@@ -139,9 +139,13 @@ const smallTalkWords = wholeWords(SMALL_TALK);
 
 const wordsIn = (text: string) => text.match(/[\p{L}\p{N}'’-]+/gu) ?? [];
 
+/** "this week" and "that time" point at the calendar, not at the conversation. */
+const CALENDAR_PHRASES =
+  /\b(?:this|that)\s+(?:week|weekend|month|year|season|morning|afternoon|evening|summer|winter|spring|autumn|time)\b/gi;
+
 /** Can the message only be understood through what was said before it? */
 export function leansOnConversation(text: string): boolean {
-  return wordsIn(text).length <= 3 || pointsBack.test(text);
+  return wordsIn(text).length <= 3 || pointsBack.test(text.replace(CALENDAR_PHRASES, " "));
 }
 
 /** Is the whole message thanks, praise or a greeting? */

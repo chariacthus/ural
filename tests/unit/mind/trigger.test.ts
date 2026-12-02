@@ -95,6 +95,7 @@ describe("when ural searches the web (PLAN.md section 8.3)", () => {
     expect(leansOnConversation("okay idid")).toBe(true);
     expect(leansOnConversation("and tomorrow?")).toBe(true);
     expect(leansOnConversation("what is the weather in Copenhagen tomorrow")).toBe(false);
+    expect(leansOnConversation("who won the formula one race this weekend")).toBe(false);
     expect(leansOnConversation("hvad er de seneste nyheder fra Folketinget")).toBe(false);
   });
 
