@@ -84,13 +84,6 @@ test.describe("accessibility (PLAN.md 6)", () => {
     await expectAccessible(page);
   });
 
-  test("the question whether to search the web", async ({ page }) => {
-    await openApp(page);
-    await new ChatScreen(page).ask("what is the latest news today");
-    await expect(page.getByRole("button", { name: "Search the web" })).toBeVisible();
-    await expectAccessible(page);
-  });
-
   test("a chat that could not be answered", async ({ page }) => {
     await openApp(page);
     await new ChatScreen(page).ask("[[down]] hello");

@@ -1,11 +1,24 @@
 import { describe, expect, it } from "vitest";
 import {
+  fallbackQuery,
+  isSmallTalk,
+  leansOnConversation,
   looksLikeEmergency,
   looksTimeSensitive,
+  searchNeed,
   searchQuery,
-  shouldOfferSearch,
-  shouldSearch,
+  type Turn,
 } from "@/lib/search/trigger";
+
+/** A conversation that is about something current: the answer cites the web. */
+const FOOTBALL: Turn[] = [
+  { role: "user", content: "what is liverpool's current place in the premier league" },
+  { role: "assistant", content: "Liverpool are 4th with 21 points from 11 games [5]." },
+];
+const PAINTING: Turn[] = [
+  { role: "user", content: "how do I mix a warm grey in oil paint" },
+  { role: "assistant", content: "Mix burnt umber into ultramarine and add white." },
+];
 
 describe("when ural searches the web (PLAN.md section 8.3)", () => {
   it.each([
@@ -18,6 +31,11 @@ describe("when ural searches the web (PLAN.md section 8.3)", () => {
     "hvad sker der nu i Folketinget?",
     "Wie ist das Wetter heute?",
     "¿Quién gana las elecciones?",
+    "when is their next game",
+    "when do they play",
+    "what time does the match start",
+    "hvornår spiller de",
+    "premier league standings",
   ])("searches for: %s", (text) => {
     expect(looksTimeSensitive(text)).toBe(true);
   });
@@ -46,22 +64,65 @@ describe("when ural searches the web (PLAN.md section 8.3)", () => {
 
   it("never searches for an emergency, even when the web chip is on", () => {
     const text = "there is a fire in my building right now, latest news?";
-    expect(shouldSearch({ text, webRequested: true })).toBe(false);
-    expect(shouldOfferSearch(text)).toBe(false);
+    expect(searchNeed({ text, webRequested: true, history: [] })).toBe("no");
+    expect(searchNeed({ text, webRequested: false, history: FOOTBALL })).toBe("no");
   });
 
-  it("searches only when the person asked for it, never by itself", () => {
-    expect(shouldSearch({ text: "tell me a joke", webRequested: true })).toBe(true);
-    expect(shouldSearch({ text: "latest news", webRequested: true })).toBe(true);
-    expect(shouldSearch({ text: "latest news", webRequested: false })).toBe(false);
-    expect(shouldSearch({ text: "   ", webRequested: true })).toBe(false);
+  it("searches by itself for something current, and always when the web chip is on", () => {
+    expect(searchNeed({ text: "latest news", webRequested: false, history: [] })).toBe("yes");
+    expect(searchNeed({ text: "tell me a joke", webRequested: true, history: [] })).toBe("yes");
+    expect(searchNeed({ text: "tell me a joke", webRequested: false, history: [] })).toBe("no");
+    expect(searchNeed({ text: "   ", webRequested: true, history: [] })).toBe("no");
   });
 
-  it("offers a search for a question about something current, and for nothing else", () => {
-    expect(shouldOfferSearch("what is the latest news")).toBe(true);
-    expect(shouldOfferSearch("hvad sker der i dag")).toBe(true);
-    expect(shouldOfferSearch("tell me a joke")).toBe(false);
-    expect(shouldOfferSearch("")).toBe(false);
+  it("may search for a follow-up in a conversation that is about something current", () => {
+    expect(searchNeed({ text: "cant you do that", webRequested: false, history: FOOTBALL })).toBe("maybe");
+    expect(searchNeed({ text: "ok", webRequested: false, history: FOOTBALL })).toBe("maybe");
+    // The same words after a conversation about something else are just talk.
+    expect(searchNeed({ text: "cant you do that", webRequested: false, history: PAINTING })).toBe("no");
+    // Thanks need no search, whatever came before.
+    expect(searchNeed({ text: "thanks a lot!", webRequested: false, history: FOOTBALL })).toBe("no");
+  });
+
+  it("does not search by itself in a private chat, only on request", () => {
+    const asked = { text: "latest news", history: FOOTBALL, privateMode: true };
+    expect(searchNeed({ ...asked, webRequested: false })).toBe("no");
+    expect(searchNeed({ ...asked, webRequested: true })).toBe("yes");
+  });
+
+  it("knows a message that leans on the conversation from one that stands alone", () => {
+    expect(leansOnConversation("when is their next game")).toBe(true);
+    expect(leansOnConversation("okay idid")).toBe(true);
+    expect(leansOnConversation("and tomorrow?")).toBe(true);
+    expect(leansOnConversation("what is the weather in Copenhagen tomorrow")).toBe(false);
+    expect(leansOnConversation("hvad er de seneste nyheder fra Folketinget")).toBe(false);
+  });
+
+  it("knows small talk", () => {
+    for (const text of ["thanks", "Thank you very much!", "lol nice", "tak", "thanks bro"]) {
+      expect(isSmallTalk(text), text).toBe(true);
+    }
+    for (const text of ["ok", "yes do it", "thanks, and when is the next one?", ""]) {
+      expect(isSmallTalk(text), text).toBe(false);
+    }
+  });
+
+  it("without a model, a follow-up is searched together with the question it follows", () => {
+    expect(fallbackQuery("when is their next game", FOOTBALL)).toBe(
+      "what is liverpool's current place in the premier league when is their next game",
+    );
+    const further: Turn[] = [
+      ...FOOTBALL,
+      { role: "user", content: "when is their next game" },
+      { role: "assistant", content: "I don't have that." },
+      { role: "user", content: "thanks" },
+      { role: "assistant", content: "You're welcome." },
+    ];
+    // Goes back past small talk to the last question that stands on its own.
+    expect(fallbackQuery("okay idid", further)).toBe(
+      "what is liverpool's current place in the premier league when is their next game okay idid",
+    );
+    expect(fallbackQuery("latest news", [])).toBe("latest news");
   });
 
   it("makes a one-line query of sensible length", () => {

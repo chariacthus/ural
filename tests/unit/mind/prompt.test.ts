@@ -71,10 +71,20 @@ describe("the system prompt (PLAN.md section 9)", () => {
         { title: "Two", url: "https://b.test/2", content: "second" },
       ],
       new Date("2026-12-02T10:00:00Z"),
+      "liverpool next match",
     );
     expect(block).toContain("[1] One\nhttps://a.test/1\nfirst");
     expect(block).toContain("[2] Two");
-    expect(formatWebResults([], new Date())).toBe("");
+    // The model is told what was searched for, and not to answer about a stray result.
+    expect(block).toContain("by searching for: liverpool next match");
+    expect(block).toContain("never answer about a result instead of about what the user asked");
+    expect(formatWebResults([], new Date(), "anything")).toBe("");
+  });
+
+  it("searches by itself and reads a short message as part of the conversation", () => {
+    expect(PROMPT_TEMPLATE).toContain("You search the web by yourself");
+    expect(PROMPT_TEMPLATE).toContain("Never tell the user to turn web search on");
+    expect(PROMPT_TEMPLATE).toContain("never as if the conversation had just begun");
   });
 });
 

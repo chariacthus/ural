@@ -4,7 +4,8 @@ import { classifyMessage, pickModels } from "@/lib/models";
 import { getDailyUsage, getFreeModels, knownDailyUsage, streamCompletion } from "@/lib/openrouter";
 import { formatWebResults } from "@/lib/prompt";
 import { toSources, webSearch } from "@/lib/search/tavily";
-import { searchQuery, shouldSearch } from "@/lib/search/trigger";
+import { writeSearchQuery } from "@/lib/search/plan";
+import { fallbackQuery, leansOnConversation, searchNeed, searchQuery } from "@/lib/search/trigger";
 import type { Attachment, ChatErrorCode, ChatSummary, StreamEvent } from "./contract";
 import { logChatFailure } from "./log";
 import { buildModelMessages } from "./model-messages";
@@ -24,7 +25,7 @@ export type AnswerInput = {
   /** What the person typed and attached. */
   text: string;
   attachments: Attachment[];
-  /** The person pressed the "web" chip. */
+  /** The person pressed the "web" chip: search for certain. */
   webRequested: boolean;
   /** The model chip, if the person chose a model themselves. */
   requestedModel: string | undefined;
@@ -70,28 +71,56 @@ async function* answer(input: AnswerInput): AsyncGenerator<StreamEvent, void> {
 
   const hasImage = attachments.some((attachment) => attachment.kind === "image");
   const kind = classifyMessage(text, hasImage);
-  const pick = pickModels({
-    kind,
-    catalog: await getFreeModels(),
-    requested: input.requestedModel,
-    privateMode,
-  });
+  const catalog = await getFreeModels();
+  const pick = pickModels({ kind, catalog, requested: input.requestedModel, privateMode });
   if (!pick.ok) {
     yield failed(pick.problem);
     return;
   }
 
-  // The web (PLAN.md section 8.3): only when the person asked for it. The
-  // message itself is the search query, so ural never sends it to a search
-  // service on its own: the browser asks first. Never for an emergency.
+  // The web (PLAN.md section 8.3). ural decides by itself: a message about
+  // something current is searched, and so is a follow-up to one. Never for
+  // an emergency, which is answered at once.
   let web = "";
-  if (shouldSearch({ text, webRequested: input.webRequested })) {
-    yield { type: "searching" };
-    const results = await webSearch(searchQuery(text), input.signal);
-    if (results.length > 0) {
-      reply.sources = toSources(results);
-      web = formatWebResults(results, new Date());
-      yield { type: "sources", sources: reply.sources };
+  const need = searchNeed({ text, webRequested: input.webRequested, history: input.history, privateMode });
+  if (need !== "no") {
+    let searching = false;
+    let query: string | null;
+    if (need === "yes" && !(input.history.length > 0 && leansOnConversation(text))) {
+      // The message says what it is about: it is the query.
+      query = searchQuery(text);
+    } else {
+      // "When is their next game", "ok I did": the query has to come from
+      // the conversation. A fast model writes it.
+      if (need === "yes") {
+        searching = true;
+        yield { type: "searching" };
+      }
+      const fast = pickModels({ kind: "general", catalog, requested: undefined, privateMode });
+      const plan = await writeSearchQuery({
+        text,
+        history: input.history,
+        mustSearch: need === "yes",
+        today: new Date(),
+        models: fast.ok ? fast.models : pick.models,
+        privateMode,
+        personRef: input.personRef,
+        signal: input.signal,
+      });
+      if (plan.kind === "query") query = plan.query;
+      // Asked for, so it happens: with the best query that needs no model.
+      else if (need === "yes") query = fallbackQuery(text, input.history);
+      else query = null;
+    }
+
+    if (query && !input.signal.aborted) {
+      if (!searching) yield { type: "searching" };
+      const results = await webSearch(query, input.signal);
+      if (results.length > 0) {
+        reply.sources = toSources(results);
+        web = formatWebResults(results, new Date(), query);
+        yield { type: "sources", sources: reply.sources };
+      }
     }
   }
 

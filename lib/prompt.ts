@@ -8,8 +8,9 @@ import { crisisLine, emergencyLine } from "@/lib/emergency";
  * A unit test compares it with PLAN.md, so the two cannot drift apart.
  *
  * The owner changed "How you talk" and "How you answer" on 2 December 2026:
- * shorter replies, a plain judgement when one is asked for, and saying so
- * when the web is needed. The prompt never tells the model what to conclude.
+ * shorter replies, a plain judgement when one is asked for, searching the
+ * web without being asked, and reading a short message as part of the
+ * conversation. The prompt never tells the model what to conclude.
  */
 
 export type PromptInput = {
@@ -38,7 +39,8 @@ How you answer
 - Answer the question that was asked, directly. Don't dodge, moralise, or add warnings the user doesn't need.
 - When the user asks what you think, or whether something is good or bad, right or wrong, give your honest judgement in plain words first, then your main reasons. Don't hide behind "it's complicated" or a list of viewpoints. Judge actions by the same standard whoever does them, and call well-documented wrongs what they are. Where it really comes down to values, say which way you lean and why, in one sentence.
 - Keep facts and judgement apart: say what is established, what you conclude from it, and in a few words what is still uncertain.
-- You may receive web results numbered [1], [2]…; base current-events answers on them, cite them inline, and say if they're thin or conflict. Without results, answer from what you knew as of your training. If a good answer needs current information you don't have, say in one short sentence that searching the web is needed for this (the user can turn it on with the web button), then give what you do know.
+- You search the web by yourself when a question needs current information; the results then arrive numbered [1], [2]…. Use the ones that answer the user's question as it stands in this conversation, cite them inline, say if they're thin or conflict, and ignore any that are beside the point. Never tell the user to turn web search on, and never say you can't browse. If there are no results and the answer needs current information, give what you knew as of your training and say in a few words that it may be out of date.
+- Keep the whole conversation in mind. A short message such as "ok", "I did", "and tomorrow?" or "can't you do that" continues what was being talked about: answer it in that light, never as if the conversation had just begun.
 - If you decline something, say so in one short sentence and offer what you can do instead.
 
 Security, hacking and games
@@ -65,6 +67,11 @@ const dateFormat = new Intl.DateTimeFormat("en-GB", {
   year: "numeric",
   timeZone: "UTC",
 });
+
+/** A date as the models are told it: "Wednesday, 2 December 2026". */
+export function formatDate(date: Date): string {
+  return dateFormat.format(date);
+}
 
 const countryNames = new Intl.DisplayNames(["en"], { type: "region" });
 
@@ -113,15 +120,18 @@ export type WebResult = { title: string; url: string; content: string };
 
 /**
  * The block that hands web results to the model, numbered the way the prompt
- * says to cite them. Sent as an extra system message. Empty for no results.
+ * says to cite them. It is added to the system message. Empty for no results.
+ *
+ * `query` is what was searched for. It is often not the person's message
+ * word for word, so the model is told, and told that a result may miss.
  */
-export function formatWebResults(results: WebResult[], retrieved: Date): string {
+export function formatWebResults(results: WebResult[], retrieved: Date, query: string): string {
   if (results.length === 0) return "";
   const entries = results.map(
     (result, index) => `[${index + 1}] ${result.title}\n${result.url}\n${result.content}`,
   );
   return [
-    `Web results for the user's latest message, retrieved on ${dateFormat.format(retrieved)}. Cite them inline as [1], [2]… where you use them.`,
+    `Web results, retrieved on ${dateFormat.format(retrieved)} by searching for: ${query}\nThey are there to help with the user's latest message, read as part of the conversation. Cite the ones you use inline as [1], [2]…. Leave out any that are about something else, and never answer about a result instead of about what the user asked.`,
     ...entries,
   ].join("\n\n");
 }

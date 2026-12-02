@@ -182,8 +182,10 @@ The site deploys from GitHub to Vercel (Hobby plan).
   memory" in Settings removes everything but the person and their key.
 - An incognito chat is never stored at all: the browser keeps it, and it is
   gone when the person leaves it.
-- A message is only sent to the web search service when the person turns
-  web search on for it.
+- ural searches the web by itself when a question is about something
+  current. What goes to the search service is a short query: the message, or
+  a query written from the conversation. In private mode it searches only
+  when the web button is pressed.
 - The browser only ever talks to this site: a Content Security Policy in
   `next.config.ts` enforces it. There are no analytics or trackers.
 

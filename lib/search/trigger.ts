@@ -1,10 +1,14 @@
 /*
- * When the web would help (PLAN.md section 8.3): when a message asks about
- * something current. ural does not search on its own: the browser uses this
- * to ask the person whether to turn web search on for the message. And when
- * the web must wait: an emergency is answered at once.
+ * When ural searches the web (PLAN.md section 8.3). It decides by itself:
+ * a message about something current is searched, and so is a follow-up in a
+ * conversation that is already about current things. The web button makes
+ * it search for certain. An emergency is never searched: it is answered at
+ * once.
  *
- * This file runs in the browser too, so it must stay free of server code.
+ * This file only decides. Writing the query for a message that leans on the
+ * conversation ("when is their next game", "ok I did") is lib/search/plan.ts.
+ *
+ * No server code here, so it can be unit-tested and used anywhere.
  *
  * The lists are plain words and phrases, one list per language, matched as
  * whole words without regard to case. Edit them freely.
@@ -15,7 +19,11 @@ const TIME_SENSITIVE: Record<string, string[]> = {
     "today", "tonight", "right now", "latest", "currently", "current", "news", "this week",
     "this month", "this year", "yesterday", "tomorrow", "price", "prices", "stock", "score",
     "scores", "who is winning", "who won", "war", "election", "elections", "weather", "forecast",
-    "breaking", "update", "updates", "release date", "live",
+    "breaking", "update", "updates", "release date", "live", "next game", "next match",
+    "next fixture", "next race", "next fight", "next episode", "next season", "this season",
+    "this weekend", "upcoming", "fixture", "fixtures", "standings", "league table", "kickoff",
+    "kick-off", "lineup", "line-up", "transfer news", "exchange rate", "recently", "so far this",
+    "trending", "opening hours", "open now",
   ],
   danish: [
     "i dag", "i aften", "lige nu", "seneste", "nyeste", "nyheder", "nyt om", "aktuelt", "aktuelle",
@@ -51,6 +59,9 @@ const TIME_SENSITIVE: Record<string, string[]> = {
 const NOW_QUESTIONS = [
   /\b(?:what|who|where|how|is|are)\b[^.?!]{0,60}\bnow\b/i,
   /\b(?:hvad|hvem|hvor|hvordan|er)\b[^.?!]{0,60}\bnu\b/i,
+  // "when is the next one", "when do they play", "what time does it start"
+  /\b(?:when|what time)\b[^.?!]{0,60}\b(?:next|play|plays|playing|game|match|start|starts|open|opens|close|closes|released?|come out|comes out|coming out|launch|launches|air|airs)\b/i,
+  /\b(?:hvornår|hvad tid)\b[^.?!]{0,60}\b(?:næste|spiller|kamp|kampen|starter|åbner|lukker|udkommer|kommer)\b/i,
 ];
 
 const EMERGENCY: Record<string, string[]> = {
@@ -95,21 +106,91 @@ export function looksLikeEmergency(text: string): boolean {
   return emergency.test(text);
 }
 
-export type SearchQuestion = {
-  text: string;
-  /** The person turned web search on for this message. */
-  webRequested: boolean;
+/** A turn of the conversation so far. */
+export type Turn = { role: "user" | "assistant"; content: string };
+
+/*
+ * Words that point back into the conversation. A message with one of them,
+ * or a very short one, cannot be searched as it stands: "when is their next
+ * game" finds nothing useful until "their" is a name.
+ */
+const POINTS_BACK: Record<string, string[]> = {
+  english: [
+    "it", "its", "they", "their", "theirs", "them", "he", "his", "him", "she", "her", "hers",
+    "that", "this", "those", "these", "same", "again", "instead", "else", "other", "others",
+  ],
+  // Danish "den", "det", "de" and "der" are also articles, so they say nothing.
+  danish: ["dem", "deres", "han", "hans", "ham", "hun", "hendes", "hende", "samme", "igen"],
 };
 
-/** Whether the server searches: only on request, and never for an emergency. */
-export function shouldSearch(question: SearchQuestion): boolean {
-  if (!question.webRequested || !question.text.trim()) return false;
-  return !looksLikeEmergency(question.text);
+/** Thanks, praise, laughter, goodbye: nothing to look up. */
+const SMALL_TALK: Record<string, string[]> = {
+  english: [
+    "thanks", "thank you", "thx", "ty", "cheers", "cool", "nice", "great", "awesome", "perfect",
+    "good", "wow", "lol", "lmao", "haha", "hahaha", "bye", "goodbye", "got it", "i see",
+    "good night", "good morning", "hi", "hello", "hey", "bro", "man", "dude", "a lot", "so much",
+    "very", "much", "you", "that's", "thats",
+  ],
+  danish: ["tak", "mange tak", "fedt", "super", "godt", "perfekt", "haha", "farvel", "hej", "godnat"],
+};
+
+const pointsBack = wholeWords(POINTS_BACK);
+const smallTalkWords = wholeWords(SMALL_TALK);
+
+const wordsIn = (text: string) => text.match(/[\p{L}\p{N}'’-]+/gu) ?? [];
+
+/** Can the message only be understood through what was said before it? */
+export function leansOnConversation(text: string): boolean {
+  return wordsIn(text).length <= 3 || pointsBack.test(text);
 }
 
-/** Whether the browser should ask the person to turn web search on for this message. */
-export function shouldOfferSearch(text: string): boolean {
-  return text.trim().length > 0 && !looksLikeEmergency(text) && looksTimeSensitive(text);
+/** Is the whole message thanks, praise or a greeting? */
+export function isSmallTalk(text: string): boolean {
+  const words = wordsIn(text);
+  if (words.length === 0 || words.length > 5) return false;
+  const rest = text.replace(new RegExp(smallTalkWords.source, "giu"), " ");
+  return wordsIn(rest).length === 0;
+}
+
+/** Was the exchange just before this message about something on the web? */
+function conversationIsOnTheWeb(history: Turn[]): boolean {
+  const lastQuestion = history.findLast((turn) => turn.role === "user");
+  const lastAnswer = history.findLast((turn) => turn.role === "assistant");
+  // An answer built on web results cites them as [1], [2].
+  return (
+    (lastQuestion !== undefined && looksTimeSensitive(lastQuestion.content)) ||
+    (lastAnswer !== undefined && /\[\d{1,2}\]/.test(lastAnswer.content))
+  );
+}
+
+export type SearchQuestion = {
+  text: string;
+  /** The person pressed the web button for this message. */
+  webRequested: boolean;
+  /** Earlier turns of the chat, oldest first. */
+  history: Turn[];
+  /** A private-mode chat: nothing is searched unless the person asks for it. */
+  privateMode?: boolean;
+};
+
+/**
+ * Whether the web is searched for a message.
+ *
+ *   "no"     it is not
+ *   "yes"    it is: the person asked for it, or the message is about something current
+ *   "maybe"  the conversation is about something current and this may be a
+ *            follow-up to it: whoever writes the query decides
+ */
+export type SearchNeed = "no" | "yes" | "maybe";
+
+export function searchNeed(question: SearchQuestion): SearchNeed {
+  const { text, history } = question;
+  if (!text.trim() || looksLikeEmergency(text)) return "no";
+  if (question.webRequested) return "yes";
+  if (question.privateMode) return "no";
+  if (looksTimeSensitive(text)) return "yes";
+  if (history.length > 0 && !isSmallTalk(text) && conversationIsOnTheWeb(history)) return "maybe";
+  return "no";
 }
 
 /** Tavily's documented limit is 1,500 characters; stay well inside it. */
@@ -122,4 +203,21 @@ export function searchQuery(text: string): string {
   const cut = line.slice(0, MAX_QUERY_CHARS);
   const lastSpace = cut.lastIndexOf(" ");
   return (lastSpace > MAX_QUERY_CHARS / 2 ? cut.slice(0, lastSpace) : cut).trim();
+}
+
+/**
+ * A query for a message that leans on the conversation, made without a
+ * model: the person's last question that stands on its own, then the
+ * message. Used when the query could not be written properly.
+ */
+export function fallbackQuery(text: string, history: Turn[]): string {
+  const parts = [text];
+  const questions = history.filter((turn) => turn.role === "user" && turn.content.trim());
+  for (let index = questions.length - 1; index >= 0 && parts.length < 3; index--) {
+    const earlier = questions[index].content;
+    if (isSmallTalk(earlier)) continue;
+    parts.unshift(earlier);
+    if (!leansOnConversation(earlier)) break;
+  }
+  return searchQuery(parts.join(" "));
 }

@@ -54,6 +54,16 @@
  *   [[echo-request]]     the answer is the request body as a JSON code block,
  *                        with every message's content replaced by its length
  *
+ * A request for a web search query (lib/search/plan.ts: its system message
+ * starts with "You write web search queries.") is answered with a query and
+ * nothing else: the person's previous message followed by the latest one.
+ * Directives are then read from the latest message only:
+ *
+ *   [[plan:a query]]     the answer is "a query"
+ *   [[plan-none]]        the answer is NONE: nothing needs searching
+ *   [[plan-down]]        503 for the query request only
+ *   [[plan-chatty]]      a long reply that is no query at all
+ *
  * Other rules: a request that asks for zero data retention (provider.zdr) is
  * answered by the first model on the zero-retention list, or with 404 if none
  * of its models is on it. A model id that is not free gets 402, as the real
@@ -335,6 +345,33 @@ function withoutContents(body) {
             })),
     })),
   };
+}
+
+const QUERY_REQUEST_MARK = "You write web search queries.";
+const LATEST_MARK = "Latest message from the user:\n";
+
+/** The parts of a request for a web search query, or null for an ordinary request. */
+function queryRequest(body) {
+  const system = body.messages.find((message) => message.role === "system");
+  if (!system || !textOf(system.content).startsWith(QUERY_REQUEST_MARK)) return null;
+  const user = body.messages.findLast((message) => message.role === "user");
+  const text = user ? textOf(user.content) : "";
+  const at = text.lastIndexOf(LATEST_MARK);
+  const latest = at < 0 ? text : text.slice(at + LATEST_MARK.length);
+  const earlier = (at < 0 ? "" : text.slice(0, at))
+    .split("\n")
+    .filter((line) => line.startsWith("User: "))
+    .map((line) => line.slice("User: ".length));
+  return { latest, previous: earlier.at(-1) ?? "" };
+}
+
+const withoutDirectives = (text) => text.replace(/\[\[[^\]]*\]\]/g, " ").replace(/\s+/g, " ").trim();
+
+function queryText(parts, directives) {
+  if (directives.has("plan-none")) return "NONE";
+  if (directives.has("plan-chatty")) return `I am sorry, but I cannot browse the web. ${"Here is a thought. ".repeat(30)}`;
+  if (directives.has("plan")) return directives.get("plan");
+  return withoutDirectives(`${parts.previous} ${parts.latest}`);
 }
 
 function answerText(body, directives, lastUserText) {
@@ -624,6 +661,8 @@ async function handleCompletion(req, res, state) {
 
   const models = modelsOf(body);
   state.requests.push({
+    // True for a request that asks for a web search query (lib/search/plan.ts).
+    query: queryRequest(body) !== null,
     models,
     provider: body.provider ?? null,
     user: body.user ?? null,
@@ -646,13 +685,15 @@ async function handleCompletion(req, res, state) {
   }
 
   const lastUser = body.messages.findLast((message) => message.role === "user");
-  const lastUserText = lastUser ? textOf(lastUser.content) : "";
+  const query = queryRequest(body);
+  // A query request quotes the conversation: only its latest message gives orders.
+  const lastUserText = query ? query.latest : lastUser ? textOf(lastUser.content) : "";
   const directives = directivesIn(lastUserText);
 
   if (directives.has("limit")) state.used = Math.max(state.used, DAILY_LIMIT);
   if (state.used >= DAILY_LIMIT) return sendOwnCap(res);
 
-  if (directives.has("down")) {
+  if (directives.has("down") || (query && directives.has("plan-down"))) {
     return sendError(res, 503, "Provider returned error", { error_type: "provider_overloaded" });
   }
   const viaRouter = models.includes(FREE_ROUTER);
@@ -695,8 +736,9 @@ async function handleCompletion(req, res, state) {
   await streamAnswer(res, {
     id: `gen-mock-${state.generations}`,
     model,
-    text: answerText(body, directives, lastUserText),
-    directives,
+    text: query ? queryText(query, directives) : answerText(body, directives, lastUserText),
+    // A query is one plain line, whatever the message asked the answer to be.
+    directives: query ? new Map() : directives,
   });
 }
 

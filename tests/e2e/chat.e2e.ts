@@ -188,33 +188,39 @@ test.describe("web search (PLAN.md 8.3)", () => {
     expect((await storedMessages())[1].sources?.length).toBeGreaterThan(0);
   });
 
-  test("for a question about today, ural asks before it searches, and searches on a yes", async ({ page }) => {
+  test("a question about today is searched without asking", async ({ page }) => {
     await openApp(page);
     const chat = new ChatScreen(page);
-    await chat.ask("what is the latest news today");
+    await chat.askAndRead("what is the latest news today");
 
-    // Nothing has been sent anywhere yet: the person is asked first.
-    await expect(page.getByText("Searching the web is needed for this.")).toBeVisible();
-    await expect(chat.questions).toHaveCount(0);
-    expect(await searchesMade()).toHaveLength(0);
-
-    await page.getByRole("button", { name: "Search the web" }).click();
-    await chat.answered(1);
-
-    expect(await searchesMade()).toHaveLength(1);
+    expect(await searchesMade()).toEqual(["what is the latest news today"]);
     await expect(chat.answers.last().getByRole("list", { name: "Sources" })).toBeVisible();
+    await expect(page.getByText("Searching the web is needed for this.")).toHaveCount(0);
   });
 
-  test("on a no, the question is answered without any search", async ({ page }) => {
+  test("a follow-up is searched for what it means, not for its bare words", async ({ page }) => {
     await openApp(page);
     const chat = new ChatScreen(page);
-    await chat.ask("what is the latest news today");
+    await chat.askAndRead("what is the latest news about the Ural mountains");
+    await chat.askAndRead("cant you do that");
 
-    await page.getByRole("button", { name: "Answer without it" }).click();
-    await chat.answered(1);
+    // The second search carries what the conversation is about.
+    const searches = await searchesMade();
+    expect(searches).toHaveLength(2);
+    expect(searches[1]).not.toBe("cant you do that");
+    expect(searches[1]).toContain("Ural mountains");
+    await expect(chat.answers.last().getByRole("list", { name: "Sources" })).toBeVisible();
+    // The answer is still to what was typed.
+    await expect(chat.answers.last()).toContainText("cant you do that");
+  });
 
-    expect(await searchesMade()).toHaveLength(0);
-    await expect(chat.answers.last().getByRole("list", { name: "Sources" })).toHaveCount(0);
+  test("thanks after a searched answer are not searched", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.askAndRead("what is the latest news about the Ural mountains");
+    await chat.askAndRead("thanks a lot");
+
+    expect(await searchesMade()).toHaveLength(1);
   });
 
   test("an ordinary question is not searched", async ({ page }) => {

@@ -3,7 +3,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useApp } from "@/components/app/app-context";
 import { useStored } from "@/components/app/use-stored";
-import { GlobeIcon, IncognitoIcon, InfoIcon } from "@/components/icons";
+import { IncognitoIcon, InfoIcon } from "@/components/icons";
 import { UralMark } from "@/components/logo";
 import { Chip } from "@/components/ui/controls";
 import {
@@ -17,7 +17,6 @@ import {
 } from "@/lib/chat/contract";
 import { clockTime } from "@/lib/chat/display";
 import { getJson, streamChat } from "@/lib/client/api";
-import { shouldOfferSearch } from "@/lib/search/trigger";
 import { Composer } from "./composer";
 import { Messages, type ShownMessage } from "./messages";
 import { ModelChip } from "./model-chip";
@@ -49,8 +48,6 @@ type Failure = {
   questionId: string;
 };
 
-/** A message held back while the person decides whether the web is searched for it. */
-type Offer = { text: string; attachments: Attachment[] };
 
 let counter = 0;
 const localId = () => `local-${++counter}`;
@@ -86,7 +83,6 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
   const [busy, setBusy] = useState(false);
   const [failure, setFailure] = useState<Failure | null>(null);
   const [web, setWeb] = useState(false);
-  const [offer, setOffer] = useState<Offer | null>(null);
   const [incognito, setIncognito] = useState(false);
   /** What the person pressed to leave an incognito chat, while they are asked whether they mean it. */
   const [leaving, setLeaving] = useState<HTMLElement | null>(null);
@@ -113,7 +109,7 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
   useLayoutEffect(() => {
     const element = scroller();
     if (element && follow.current) element.scrollTop = element.scrollHeight;
-  }, [messages, failure, offer]);
+  }, [messages, failure]);
 
   useEffect(() => {
     quiet.current = !busy && !failure;
@@ -201,28 +197,15 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
     letThrough.current = false;
   }
 
-  /** From the composer: sends, or first asks whether to search the web. */
+  /** From the composer. Whether the web is searched is decided by the server; the web chip makes it certain. */
   function submit(text: string, attachments: Attachment[]) {
     if (busy) return;
-    if (!web && app.webAvailable && shouldOfferSearch(text)) {
-      setFailure(null);
-      setOffer({ text, attachments });
-      return;
-    }
     void send(text, attachments, web);
-  }
-
-  function answerOffer(search: boolean) {
-    if (!offer) return;
-    const { text, attachments } = offer;
-    setOffer(null);
-    void send(text, attachments, search);
   }
 
   async function send(text: string, attachments: Attachment[], useWeb: boolean) {
     if (busy) return;
     setFailure(null);
-    setOffer(null);
     setBusy(true);
     follow.current = true;
 
@@ -352,16 +335,6 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
   const resetsAt = app.usage ? clockTime(app.usage.resetsAt) : "";
   const notice = app.limitReached ? (
     <Notice>{CHAT_ERROR_TEXT.limit.replace("{time}", resetsAt || "midnight UTC")}</Notice>
-  ) : offer ? (
-    <Notice
-      icon={<GlobeIcon className="size-5 shrink-0 text-muted" />}
-      actions={[
-        { label: "Search the web", primary: true, onClick: () => answerOffer(true) },
-        { label: "Answer without it", onClick: () => answerOffer(false) },
-      ]}
-    >
-      Searching the web is needed for this. Turn it on for this message?
-    </Notice>
   ) : failure ? (
     <Notice
       actions={failure.code === "limit" ? undefined : [{ label: "Try again", onClick: retry }]}

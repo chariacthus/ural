@@ -76,10 +76,11 @@ function About() {
             models.
           </li>
           <li>
-            <strong className="font-semibold text-fg">Tavily.</strong> When an answer uses the
-            web, your message is sent to Tavily as the search query. That only happens when you
-            turn web search on for a message: with the web button, or by saying yes when ural
-            asks whether to search.
+            <strong className="font-semibold text-fg">Tavily.</strong> When a question is about
+            something current, ural searches the web by itself: a short search query, your
+            message or a query written from the conversation, is sent to Tavily. The web button
+            makes it search for certain. In private mode ural searches only when you press that
+            button.
           </li>
           <li>
             <strong className="font-semibold text-fg">Vercel</strong> hosts the site. It keeps
