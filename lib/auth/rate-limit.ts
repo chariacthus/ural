@@ -62,7 +62,7 @@ export async function reserveAttempt(ipHash: string): Promise<Attempt> {
       lockSeconds: sql<number>`coalesce(ceil(extract(epoch from ${entryAttempts.lockedUntil} - now())), 0)::int`,
     });
 
-  return { count: row?.count ?? 1, lockSeconds: Math.max(0, row?.lockSeconds ?? 0) };
+  return { count: row?.count ?? 1, lockSeconds: Math.min(LOCK_SECONDS, Math.max(0, row?.lockSeconds ?? 0)) };
 }
 
 /**

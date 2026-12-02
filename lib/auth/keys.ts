@@ -73,10 +73,13 @@ export function hashToken(token: string): string {
   return createHash("sha256").update(token, "utf8").digest("hex");
 }
 
+const HEX = /^[0-9a-f]+$/i;
+
 /** Compares two hex digests without leaking where they differ. */
 export function safeEqualHex(a: string, b: string): boolean {
-  const left = Buffer.from(a, "hex");
-  const right = Buffer.from(b, "hex");
-  if (left.length === 0 || left.length !== right.length) return false;
-  return timingSafeEqual(left, right);
+  // Buffer.from(x, "hex") silently drops anything from the first non-hex
+  // character on, so the strings are checked before they are decoded.
+  if (a.length === 0 || a.length !== b.length || a.length % 2 !== 0) return false;
+  if (!HEX.test(a) || !HEX.test(b)) return false;
+  return timingSafeEqual(Buffer.from(a, "hex"), Buffer.from(b, "hex"));
 }

@@ -9,6 +9,7 @@ import { Chip } from "@/components/ui/controls";
 import {
   AUTO_MODEL,
   CHAT_ERROR_TEXT,
+  type Attachment,
   type ChatErrorCode,
   type ChatMessage,
   type ChatSummary,
@@ -32,7 +33,13 @@ type Props = {
 };
 
 /** Why the last message got no answer, and what to send again on "Try again". */
-type Failure = { code: ChatErrorCode; resetsAt?: string; text: string; questionId: string };
+type Failure = {
+  code: ChatErrorCode;
+  resetsAt?: string;
+  text: string;
+  attachments: Attachment[];
+  questionId: string;
+};
 
 let counter = 0;
 const localId = () => `local-${++counter}`;
@@ -102,7 +109,7 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
   // Leaving the page (or its being put away in the background) stops listening.
   useEffect(() => () => abort.current?.abort(), []);
 
-  async function send(text: string) {
+  async function send(text: string, attachments: Attachment[] = []) {
     if (busy) return;
     setFailure(null);
     setBusy(true);
@@ -114,7 +121,14 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
     const blank = { model: null, attachments: null, sources: null, createdAt: now };
     setMessages((list) => [
       ...list,
-      { ...blank, id: questionId, role: "user", content: text },
+      {
+        ...blank,
+        id: questionId,
+        role: "user",
+        content: text,
+        // Shown, and stored, as names and types only.
+        attachments: attachments.length ? attachments.map(({ name, type }) => ({ name, type })) : null,
+      },
       { ...blank, id: answerId, role: "assistant", content: "", pending: true },
     ]);
 
@@ -139,7 +153,7 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
       flush();
       if (gotText) return change(() => ({ pending: false, cutOff: true }));
       dropAnswer();
-      if (code) setFailure({ code, resetsAt, text, questionId });
+      if (code) setFailure({ code, resetsAt, text, attachments, questionId });
     };
 
     const controller = new AbortController();
@@ -151,6 +165,7 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
         {
           chatId: chat?.id,
           text,
+          attachments: attachments.length ? attachments : undefined,
           web: web || undefined,
           model: model === AUTO_MODEL ? undefined : model,
           privateMode: chat ? undefined : privateMode,
@@ -202,9 +217,9 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
 
   function retry() {
     if (!failure) return;
-    const { text, questionId } = failure;
+    const { text, attachments, questionId } = failure;
     setMessages((list) => list.filter((m) => m.id !== questionId));
-    void send(text);
+    void send(text, attachments);
   }
 
   async function togglePrivate() {
@@ -269,7 +284,7 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
       <Composer
         busy={busy}
         blocked={app.limitReached}
-        onSend={(text) => void send(text)}
+        onSend={(text, attachments) => void send(text, attachments)}
         onStop={() => abort.current?.abort()}
         web={web}
         onWeb={setWeb}
