@@ -9,11 +9,22 @@ models only, through OpenRouter. The full spec is in [PLAN.md](PLAN.md).
 |---|---|
 | M0 project setup | done |
 | M1 entry, keys, sessions, admin | done |
-| M2 core chat | done (tested against a local stand-in for OpenRouter; not yet against the real service) |
-| M3 ural's mind | done (tested against local stand-ins for OpenRouter and Tavily) |
-| M4 uploads and voice | done (uploads checked in a real browser; the microphone could not be tried here: it needs a desktop Chrome with on-device speech) |
-| M5 the intro | done (checked frame by frame in a browser at desktop and phone sizes, at real speed with a 4x slowed CPU, and in the reduced-motion version; the sound has not been heard by a person yet) |
-| M6 finish | in progress (Settings and delete-my-data are done) |
+| M2 core chat | done |
+| M3 ural's mind (prompt, memory, web search, emergency numbers, private mode) | done |
+| M4 uploads and voice | done |
+| M5 the intro | done |
+| M6 finish (settings, delete my data, privacy page, security headers, manifest) | done |
+
+Everything was built and tested against a local Postgres and local stand-ins
+for OpenRouter and Tavily. **Nothing has run against the real services or on
+Vercel yet.** What still has to be tried with real accounts:
+
+- A real answer from a free OpenRouter model, with the key's credit limit at $0.
+- A real Tavily search.
+- The first deployment on Vercel with the Neon database.
+- The microphone: it needs a desktop Chrome that can recognise speech on the
+  device, which the test browser cannot.
+- The intro's sound, heard by a person, and the intro on a real phone.
 
 ## Run locally
 
@@ -61,7 +72,14 @@ npm run lint
 npm run typecheck
 npm run build
 npm test
+npm run test:e2e
 ```
+
+`npm test` runs the unit tests against the `ural_test` database.
+`npm run test:e2e` builds the site, starts it together with the stand-ins for
+OpenRouter and Tavily, and drives it in a real browser (Chromium) at desktop
+and phone size, using the `ural_test_e2e` database. Both empty the database
+they use, and refuse a database whose name does not contain "test".
 
 ### Trying the chat without real keys
 
@@ -129,6 +147,20 @@ The site deploys from GitHub to Vercel (Hobby plan).
   minutes. The address is stored only as an HMAC.
 - Turning a person off on the admin page (`/admin`) ends all their sessions.
 
+## What is and is not stored
+
+- Stored: each person's name, a hash of their key, their chats and messages,
+  their memory, when they were last active, whether they have seen the intro.
+- Never stored: attached files and images (only a file's name and type stay
+  with the message), voice audio, IP addresses, location.
+- Deleting a chat removes its messages at once. "Delete all my chats and
+  memory" in Settings removes everything but the person and their key.
+- The browser only ever talks to this site: a Content Security Policy in
+  `next.config.ts` enforces it. There are no analytics or trackers.
+
+The in-app page "About and privacy" (`/settings/about`) says the same in
+plain words. If the code changes what is stored, change that page too.
+
 ## Layout
 
 | Path | What |
@@ -136,7 +168,8 @@ The site deploys from GitHub to Vercel (Hobby plan).
 | `app/` | Pages, layouts and API routes (Next.js App Router) |
 | `components/` | React components, including the inlined logo |
 | `lib/` | Server and shared logic: `auth/`, `api/`, `db/`, `admin/`, `chat/`, `openrouter/`, `memory/`, `search/`, plus `models.ts` (auto-pick lists), `prompt.ts` and `emergency.ts` |
-| `tests/` | Unit tests (`npm test`) and local stand-ins for OpenRouter and Tavily (`tests/mocks/`) |
+| `components/intro/` | The intro: a separate chunk (GSAP) that is fetched only after a first correct key |
+| `tests/` | Unit tests (`tests/unit`, `npm test`), browser tests (`tests/e2e`, `npm run test:e2e`) and local stand-ins for OpenRouter and Tavily (`tests/mocks/`) |
 | `drizzle/` | Database migrations, generated from `lib/db/schema.ts` |
 | `proxy.ts` | Renews the session cookie (Next.js 16's name for middleware) |
 | `scripts/` | Local database helper and the deploy-time migration step |

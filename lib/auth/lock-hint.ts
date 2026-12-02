@@ -1,5 +1,6 @@
 import "server-only";
 import { cookies } from "next/headers";
+import { connection } from "next/server";
 import { cookieOptions, WAIT_COOKIE } from "./cookie";
 import { LOCK_SECONDS } from "./rate-limit";
 
@@ -25,6 +26,10 @@ export async function forgetLock(): Promise<void> {
 export async function lockSecondsLeft(): Promise<number> {
   const until = Number((await cookies()).get(WAIT_COOKIE)?.value);
   if (!Number.isFinite(until)) return 0;
+  // The time left depends on the moment of this very request. Without this
+  // line Next.js also tries to prepare the answer ahead of a request, where
+  // reading the clock is an error.
+  await connection();
   const left = Math.ceil(until - Date.now() / 1000);
   return Math.min(LOCK_SECONDS, Math.max(0, left));
 }

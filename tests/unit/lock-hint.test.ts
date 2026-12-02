@@ -13,6 +13,11 @@ import { CookieJar } from "./helpers/cookies";
 
 const browser = vi.hoisted(() => ({ cookies: undefined as CookieJar | undefined }));
 vi.mock("next/headers", () => ({ cookies: async () => browser.cookies }));
+// Outside Next.js there is no request to wait for.
+vi.mock("next/server", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("next/server")>()),
+  connection: async () => {},
+}));
 
 // Nothing in this file may reach the database: asking for it is an error.
 const database = vi.hoisted(() => ({ asked: 0 }));

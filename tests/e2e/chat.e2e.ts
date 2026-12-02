@@ -1,0 +1,368 @@
+import {
+  ChatScreen,
+  openApp,
+  openSidebar,
+  searchesMade,
+  storedChats,
+  storedMemories,
+  storedMessages,
+  watchPolicy,
+} from "./support/app";
+import { db, everythingStored } from "./support/db";
+import { expect, fromAddress, test } from "./support/fixtures";
+
+/*
+ * The chat (PLAN.md sections 8.1 to 8.6), in a real browser against the real
+ * server. OpenRouter and Tavily are local stand-ins (tests/mocks): a word in
+ * double square brackets in a message tells the stand-in how to answer.
+ */
+
+test.describe("a chat (PLAN.md 8.1)", () => {
+  test("a message is answered, and question and answer are saved", async ({ page }) => {
+    const blocked = watchPolicy(page);
+    await openApp(page);
+    const chat = new ChatScreen(page);
+
+    const answer = await chat.askAndRead("Which is the highest mountain of the Urals today");
+
+    expect(answer).toContain("Mock answer.");
+    await expect(chat.questions).toHaveCount(1);
+    await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
+
+    const stored = await storedMessages();
+    expect(stored.map((message) => message.role)).toEqual(["user", "assistant"]);
+    expect(stored[0].content).toBe("Which is the highest mountain of the Urals today");
+    expect(stored[1].model).toMatch(/:free$|^openrouter\/free$/);
+    expect(blocked, "nothing was blocked by the Content Security Policy").toEqual([]);
+  });
+
+  test("a new chat is named after the first six words of its first message", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("one two three four five six seven eight");
+
+    expect((await storedChats()).map((chat) => chat.title)).toEqual(["one two three four five six"]);
+    const sidebar = await openSidebar(page);
+    await expect(sidebar.getByRole("link", { name: "one two three four five six" })).toBeVisible();
+  });
+
+  test("the chat is still there after the page is loaded again", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.askAndRead("remember this conversation");
+
+    await page.reload();
+
+    await expect(chat.questions).toHaveCount(1);
+    await expect(chat.questions.first()).toContainText("remember this conversation");
+    await expect(chat.answers.first()).toContainText("Mock answer.");
+  });
+
+  test("a second message continues the same chat", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.askAndRead("first question");
+    await chat.askAndRead("second question");
+
+    expect(await storedChats()).toHaveLength(1);
+    expect((await storedMessages()).map((message) => message.role)).toEqual([
+      "user",
+      "assistant",
+      "user",
+      "assistant",
+    ]);
+  });
+
+  test("the daily counter goes up by one for an answered message", async ({ page }) => {
+    await openApp(page);
+    const counter = page.getByRole("banner").getByRole("status");
+    await expect(counter).toHaveText(/^\d+\/50$/);
+
+    // The stand-in starts every test at zero, and this is its one answer.
+    await new ChatScreen(page).askAndRead("count this one");
+
+    await expect(counter).toHaveText("1/50");
+    await expect(counter).toHaveAccessibleName("1 of 50 free messages used today");
+  });
+
+  test("only free models are ever asked for", async ({ page }) => {
+    await openApp(page);
+    const answer = await new ChatScreen(page).askAndRead("[[echo-request]] which models");
+
+    const models = [...answer.matchAll(/"([\w.-]+\/[\w.:-]+)"/g)].map((match) => match[1]);
+    expect(models.length).toBeGreaterThan(0);
+    for (const model of models) expect(model).toMatch(/:free$|^openrouter\/free$/);
+  });
+
+  test("when the models cannot answer, the app says so in plain words and offers to try again", async ({
+    page,
+  }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.ask("[[down]] hello");
+
+    await expect(page.getByRole("button", { name: "Try again" })).toBeVisible({ timeout: 15_000 });
+    await expect(page.getByText(/busy right now|went wrong/)).toBeVisible();
+    // The question is not lost.
+    await expect(chat.questions.first()).toContainText("hello");
+  });
+});
+
+test.describe("chats in the sidebar (PLAN.md 8.1)", () => {
+  test("a chat can be renamed", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("a chat to rename");
+    const sidebar = await openSidebar(page);
+
+    await sidebar.getByRole("button", { name: "Actions for a chat to rename" }).click();
+    await page.getByRole("menuitem", { name: "Rename" }).click();
+    const title = page.getByRole("textbox", { name: "New title for a chat to rename" });
+    await title.fill("The Urals");
+    await title.press("Enter");
+
+    await expect(sidebar.getByRole("link", { name: "The Urals" })).toBeVisible();
+    expect((await storedChats()).map((chat) => chat.title)).toEqual(["The Urals"]);
+  });
+
+  test("a chat can be deleted, after a confirm step", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("a chat to delete");
+    const sidebar = await openSidebar(page);
+
+    await sidebar.getByRole("button", { name: "Actions for a chat to delete" }).click();
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+    // Nothing is deleted yet: the menu asks first.
+    await expect(page.getByText("Delete this chat?")).toBeVisible();
+    expect((await storedChats()).filter((chat) => !chat.deleted)).toHaveLength(1);
+    await page.getByRole("menuitem", { name: "Delete" }).click();
+
+    await expect(sidebar.getByRole("link", { name: "a chat to delete" })).toHaveCount(0);
+    expect((await storedChats()).filter((chat) => !chat.deleted)).toHaveLength(0);
+  });
+
+  test("search finds a chat by a word in one of its messages", async ({ page, isMobile }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("tell me about the Narodnaya summit");
+    await page.goto("/");
+
+    if (isMobile) await page.getByRole("button", { name: "Search chats" }).click();
+    await page.getByRole("combobox", { name: "Search chats" }).fill("narodnaya");
+    await page.getByRole("option").first().click();
+
+    await expect(page).toHaveURL(/\/c\/[0-9a-f-]{36}$/);
+    await expect(new ChatScreen(page).questions.first()).toContainText("Narodnaya");
+  });
+
+  test("one person never sees another person's chats", async ({ page, openBrowser }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("the owner's private question");
+    const [{ id }] = await storedChats();
+    await db().query(
+      "insert into people (name, key_hash, intro_seen_at) values ('friend', $1, now())",
+      [(await import("./support/db")).keyHash("friend-key")],
+    );
+
+    const other = await openBrowser();
+    await openApp(other, "/", "friend-key");
+    const sidebar = await openSidebar(other);
+    await expect(sidebar.getByText("No chats yet.")).toBeVisible();
+
+    const direct = await other.request.get(`/api/chats/${id}/messages`);
+    expect(direct.status()).toBe(404);
+  });
+});
+
+test.describe("web search (PLAN.md 8.3)", () => {
+  test("the web chip searches, and the answer shows where it looked", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await page.getByRole("button", { name: "web", exact: true }).click();
+
+    await chat.askAndRead("the history of the Ural mountains");
+
+    expect(await searchesMade()).toHaveLength(1);
+    const sources = chat.answers.last().getByRole("list", { name: "Sources" });
+    await expect(sources.getByRole("link").first()).toBeVisible();
+    // A source opens in a new tab and tells the other site nothing about this one.
+    await expect(sources.getByRole("link").first()).toHaveAttribute("rel", /noopener/);
+    expect((await storedMessages())[1].sources?.length).toBeGreaterThan(0);
+  });
+
+  test("a question about today is searched without pressing anything", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("what is the latest news today");
+
+    expect(await searchesMade()).toHaveLength(1);
+  });
+
+  test("an ordinary question is not searched", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("why is the sky blue");
+
+    expect(await searchesMade()).toHaveLength(0);
+  });
+
+  test("an emergency is answered at once, without a search first", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("my friend is not breathing right now, what do I do");
+
+    expect(await searchesMade()).toHaveLength(0);
+  });
+});
+
+test.describe("what the model is told (PLAN.md 9 and 11)", () => {
+  test("the emergency number of the visitor's country is in the instructions", async ({ page, ip }) => {
+    await page.setExtraHTTPHeaders({ ...fromAddress(ip), "x-vercel-ip-country": "DK" });
+    await openApp(page);
+
+    const instructions = await new ChatScreen(page).askAndRead("[[echo-system]] hello");
+
+    expect(instructions).toContain("112");
+    expect(instructions).toContain("ural");
+  });
+
+  test("the country is used for that one answer and stored nowhere", async ({ page, ip }) => {
+    await page.setExtraHTTPHeaders({ ...fromAddress(ip), "x-vercel-ip-country": "NZ" });
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("hello there");
+
+    const stored = await everythingStored();
+    expect(stored).not.toContain(ip);
+    expect(stored).not.toMatch(/"NZ"|New Zealand/);
+  });
+});
+
+test.describe("memory (PLAN.md 8.6)", () => {
+  test("what the model wants remembered is saved, and its tags never show", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+
+    const answer = await chat.askAndRead("[[memory:prefers short answers]] hi");
+
+    expect(answer).not.toContain("<memory");
+    expect(answer).not.toContain("</memory");
+    expect(await storedMemories()).toEqual(["prefers short answers"]);
+    expect((await storedMessages())[1].content).not.toContain("<memory");
+  });
+
+  test("the memory page shows what is remembered and lets the person delete it", async ({ page }) => {
+    await openApp(page);
+    await new ChatScreen(page).askAndRead("[[memory:lives near mountains]] hi");
+
+    const sidebar = await openSidebar(page);
+    await sidebar.getByRole("link", { name: "Memory", exact: true }).click();
+    await expect(page.getByText("lives near mountains", { exact: true })).toBeVisible();
+    await page.getByRole("button", { name: "Forget: lives near mountains" }).click();
+
+    await expect(page.getByText("lives near mountains", { exact: true })).toHaveCount(0);
+    expect(await storedMemories()).toEqual([]);
+  });
+
+  test("what is remembered is given to the model in the next chat", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await chat.askAndRead("[[memory:has a dog called Bjarke]] hi");
+    await page.goto("/");
+
+    const instructions = await chat.askAndRead("[[echo-system]] what do you know");
+
+    expect(instructions).toContain("has a dog called Bjarke");
+  });
+});
+
+test.describe("private mode (PLAN.md 8.2 and 10)", () => {
+  test("a private chat asks for zero data retention; an ordinary chat does not", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+
+    const ordinary = await chat.askAndRead("[[echo-request]] ordinary");
+    expect(ordinary).not.toContain('"zdr"');
+
+    await page.goto("/");
+    await page.getByRole("button", { name: "Private", exact: true }).click();
+    await expect(page.getByRole("button", { name: "Private", exact: true })).toHaveAttribute(
+      "aria-pressed",
+      "true",
+    );
+    const privately = await chat.askAndRead("[[echo-request]] private");
+
+    expect(privately).toMatch(/"zdr":\s*true/);
+    expect(privately).toMatch(/"data_collection":\s*"deny"/);
+  });
+});
+
+test.describe("uploads (PLAN.md 8.4)", () => {
+  test("a text file travels with the message, and only its name and type are stored", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "notes.md",
+      mimeType: "text/markdown",
+      buffer: Buffer.from("# Notes\n\nThe password of the day is zebra-violin-4471.\n"),
+    });
+    await expect(page.getByRole("list", { name: "Attached files" }).getByText("notes.md")).toBeVisible();
+
+    // The stand-in answers with the shape of the request it got, without its
+    // text, so nothing of the file can come back in the answer.
+    const typed = "[[echo-request]] what does this file say";
+    const request = await chat.askAndRead(typed);
+    // The message that reached the model is longer than what was typed: the file is in it.
+    const lengths = [...request.matchAll(/"content":\s*(\d+)/g)].map((match) => Number(match[1]));
+    expect(lengths.at(-1)).toBeGreaterThan(typed.length + 40);
+
+    const [question] = await storedMessages();
+    expect(question.content).toBe(typed);
+    expect(question.attachments).toEqual([{ name: "notes.md", type: "text/markdown" }]);
+    expect(await everythingStored()).not.toContain("zebra-violin-4471");
+    // The chip stays on the question, also after loading the page again.
+    await page.reload();
+    await expect(chat.questions.first().getByText("notes.md")).toBeVisible();
+  });
+
+  test("an image is sent to a model that can see, and is not stored", async ({ page }) => {
+    await openApp(page);
+    const chat = new ChatScreen(page);
+    // A real picture, made in the page: a 64 by 64 grey square.
+    const png = await page.evaluate(async () => {
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 64;
+      const context = canvas.getContext("2d")!;
+      context.fillStyle = "#888";
+      context.fillRect(0, 0, 64, 64);
+      const blob = await new Promise<Blob>((done) => canvas.toBlob((made) => done(made!), "image/png"));
+      return Array.from(new Uint8Array(await blob.arrayBuffer()));
+    });
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "square.png",
+      mimeType: "image/png",
+      buffer: Buffer.from(png),
+    });
+    await expect(page.getByRole("list", { name: "Attached files" }).getByText("square.png")).toBeVisible();
+
+    await chat.askAndRead("what is in this picture");
+
+    const [question, answer] = await storedMessages();
+    expect(question.attachments?.map((file) => file.name)).toEqual(["square.png"]);
+    expect(await everythingStored()).not.toContain("base64");
+    // The stand-in's catalog marks which free models take images; one of them answered.
+    expect(answer.model).toMatch(/:free$|^openrouter\/free$/);
+  });
+
+  test("a file that cannot be read is left out, with a plain sentence saying why", async ({ page }) => {
+    await openApp(page);
+    await page.locator('input[type="file"]').setInputFiles({
+      name: "archive.bin",
+      mimeType: "application/octet-stream",
+      buffer: Buffer.from([0, 1, 2, 3, 0, 255, 254, 0, 0, 7]),
+    });
+
+    await expect(page.getByText(/archive\.bin cannot be read/)).toBeVisible();
+    await expect(page.getByRole("list", { name: "Attached files" })).toHaveCount(0);
+  });
+
+  test("no microphone is offered where speech cannot be recognised on the device", async ({ page }) => {
+    await openApp(page);
+    await expect(new ChatScreen(page).box).toBeVisible();
+
+    await expect(page.getByRole("button", { name: /Speak|listening/i })).toHaveCount(0);
+  });
+});

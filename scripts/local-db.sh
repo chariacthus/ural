@@ -36,7 +36,7 @@ case "${1:-}" in
       as_pg "$BIN/pg_ctl" -D "$DATA" -l "$DATA/server.log" -w \
         -o "-p $PORT -c listen_addresses=127.0.0.1 -c unix_socket_directories=/tmp" start >/dev/null
     fi
-    for name in ural_dev ural_test; do
+    for name in ural_dev ural_test ural_test_e2e; do
       psql "postgres://postgres@127.0.0.1:$PORT/postgres" -tAc \
         "select 1 from pg_database where datname = '$name'" | grep -q 1 ||
         psql "postgres://postgres@127.0.0.1:$PORT/postgres" -qc "create database $name"

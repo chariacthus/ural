@@ -108,8 +108,8 @@ function About() {
             Settings
           </Link>{" "}
           and choose &ldquo;Delete all my chats and memory&rdquo;. They are removed from the
-          database at once. You can also delete a single chat from the sidebar, or a single
-          memory on the Memory page.
+          database at once. You can also delete a single chat from the sidebar, which removes
+          its messages at once, or a single memory on the Memory page.
         </p>
       </Section>
 

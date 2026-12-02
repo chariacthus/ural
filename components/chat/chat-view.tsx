@@ -276,7 +276,11 @@ export function ChatView({ chat: saved, messages: savedMessages }: Props) {
               <p className="text-muted">What&apos;s on your mind?</p>
             </div>
           ) : (
-            <Messages messages={messages} />
+            <>
+              {/* Every page has one main heading; here it is for screen readers only. */}
+              <h1 className="sr-only">Chat with ural</h1>
+              <Messages messages={messages} />
+            </>
           )}
         </div>
       </div>

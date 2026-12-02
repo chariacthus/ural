@@ -1,5 +1,5 @@
 import "server-only";
-import { and, asc, desc, eq, exists, ilike, isNull, lte, or, sql } from "drizzle-orm";
+import { and, asc, desc, eq, exists, ilike, inArray, isNull, lte, or, sql } from "drizzle-orm";
 import { getDb } from "@/lib/db";
 import { chats, messages, type StoredAttachment } from "@/lib/db/schema";
 import type {
@@ -17,8 +17,9 @@ import { containsPattern, EXCERPT_CHARS, EXCERPT_LEAD, snippetAround } from "./s
  * and only ever touches that person's rows: a chat that belongs to someone
  * else behaves exactly like a chat that does not exist.
  *
- * Deleting a chat is a soft delete (`deleted_at`); deleted chats are invisible
- * to every function here.
+ * Deleting a chat removes its messages and its title for good. The empty row
+ * stays, marked with `deleted_at` and invisible to every function here, so
+ * that an answer still on its way cannot bring the chat back.
  *
  * Chat ids must be UUIDs: the callers check that before asking.
  */
@@ -119,12 +120,24 @@ export async function changeChat(
   return row ? toSummary(row) : null;
 }
 
-/** Soft-deletes a chat. False if it is not this person's. */
+/**
+ * Deletes a chat: its messages and its title are removed, and the chat is
+ * hidden. False if it is not this person's.
+ *
+ * Two statements, in this order on purpose (there are no transactions): if
+ * the second one fails, the chat is still listed, now empty, and can be
+ * deleted again. The other way round, messages could be left behind unseen.
+ */
 export async function deleteChat(personId: string, chatId: string): Promise<boolean> {
-  const deleted = await getDb()
+  const db = getDb();
+  const own = ownChat(personId, chatId);
+  await db
+    .delete(messages)
+    .where(inArray(messages.chatId, db.select({ id: chats.id }).from(chats).where(own)));
+  const deleted = await db
     .update(chats)
-    .set({ deletedAt: sql`now()` })
-    .where(ownChat(personId, chatId))
+    .set({ deletedAt: sql`now()`, title: "" })
+    .where(own)
     .returning({ id: chats.id });
   return deleted.length > 0;
 }

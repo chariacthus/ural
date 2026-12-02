@@ -66,7 +66,7 @@ export function AppShell({ children }: { children: ReactNode }) {
               href="/"
               onClick={startNewChat}
               aria-label="ural, new chat"
-              className="flex h-10 items-center rounded-lg px-2"
+              className="hit-44 flex h-10 items-center rounded-lg px-2"
             >
               <UralWordmark data-ural-wordmark aria-hidden="true" className="h-5 w-auto text-fg" />
             </Link>
@@ -116,7 +116,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             onClick={() => setDrawer(false)}
             className="absolute inset-0 cursor-default bg-black/60"
           />
-          <aside
+          <div
             role="dialog"
             aria-modal="true"
             aria-label="Menu"
@@ -131,7 +131,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             <div className="min-h-0 flex-1">
               <Sidebar onNavigate={() => setDrawer(false)} />
             </div>
-          </aside>
+          </div>
         </div>
       )}
     </div>
