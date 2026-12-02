@@ -29,6 +29,13 @@
       "when": 1796217973863,
       "tag": "0003_no_keys_of_their_own",
       "breakpoints": true
+    },
+    {
+      "idx": 4,
+      "version": "7",
+      "when": 1796218504505,
+      "tag": "0004_the_key_never_opens_an_old_space",
+      "breakpoints": true
     }
   ]
 }

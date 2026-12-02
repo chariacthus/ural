@@ -687,6 +687,19 @@ describe("the key everyone uses (OWNER_KEY in the site's settings)", () => {
     expect(await everyone()).toHaveLength(1);
   });
 
+  test("it never opens a space that already exists, not even one stored under the very same key", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+    const oldOwner = await addPerson({ key: SITE_KEY, isAdmin: true });
+
+    expect((await enterOnNewDevice(SITE_KEY)).status).toBe(200);
+
+    const token = browser.cookies!.writtenCookie("ural_session")!.value;
+    const entered = await findPersonByToken(token);
+    expect(entered?.id).not.toBe(oldOwner.id);
+    expect(entered?.isAdmin).toBe(false);
+    expect(await everyone()).toHaveLength(2);
+  });
+
   test("a space nobody has visited for longer than a cookie lasts is deleted on the next entry", async () => {
     vi.stubEnv("OWNER_KEY", SITE_KEY);
     await enterOnNewDevice(SITE_KEY);

@@ -1,5 +1,5 @@
 import type { FirstBoot } from "./global-setup";
-import { DATABASE_URL, FIRST_BOOT_ENV, OWNER_KEY, SERVER_ENV, SESSION_PEPPER } from "./support/env";
+import { DATABASE_URL, FIRST_BOOT_ENV, SERVER_ENV, SESSION_PEPPER, SITE_KEY } from "./support/env";
 import { expect, test } from "./support/fixtures";
 
 /*
@@ -18,7 +18,7 @@ function firstBoot(): FirstBoot {
 }
 
 test.describe("the first entry into an empty site", () => {
-  test("OWNER_KEY is accepted as the key", () => {
+  test("the site's key is accepted", () => {
     expect(firstBoot().status).toBe(200);
   });
 
@@ -50,7 +50,7 @@ test.describe("the first-time setup check (GET /api/setup)", () => {
     for (const name of ["SESSION_PEPPER", "OWNER_KEY", "OPENROUTER_API_KEY", "TAVILY_API_KEY"]) {
       expect(text).toContain(name);
     }
-    for (const value of [OWNER_KEY, SESSION_PEPPER, DATABASE_URL, ...Object.values(SERVER_ENV)]) {
+    for (const value of [SITE_KEY, SESSION_PEPPER, DATABASE_URL, ...Object.values(SERVER_ENV)]) {
       // NODE_ENV and the like are ordinary words, not secrets.
       if (value.length >= 12) expect(text).not.toContain(value);
     }

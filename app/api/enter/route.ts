@@ -48,29 +48,30 @@ export const POST = route({ access: "public", body: Body }, async ({ request, bo
   if (!mayCheckKey(attempt)) return locked(attempt.lockSeconds);
 
   const keyHash = hashKey(body.key);
-  const [person] = await getDb()
-    .select({
-      id: people.id,
-      keyHash: people.keyHash,
-      active: people.active,
-      introSeenAt: people.introSeenAt,
-    })
-    .from(people)
-    .where(eq(people.keyHash, keyHash))
-    .limit(1);
 
   // Records of wrong keys older than a day are of no use to anyone: tidy
   // them away whenever a key is looked at, so none is kept for long.
   await forgetOldAttempts();
 
-  // A key of their own first; otherwise the key everyone uses, which gives
-  // this device a new space.
+  // The key everyone uses always gives this device a new space, whatever the
+  // database holds: it never opens a space that already exists.
   let entered: { id: string; introSeenAt: Date | null } | null = null;
-  if (person) {
-    if (person.active && safeEqualHex(person.keyHash, keyHash)) entered = person;
-  } else if (isSiteKey(keyHash)) {
+  if (isSiteKey(keyHash)) {
     await forgetAbandonedVisitors();
     entered = await addVisitor();
+  } else {
+    // A key of their own, for a person who was once given one.
+    const [person] = await getDb()
+      .select({
+        id: people.id,
+        keyHash: people.keyHash,
+        active: people.active,
+        introSeenAt: people.introSeenAt,
+      })
+      .from(people)
+      .where(eq(people.keyHash, keyHash))
+      .limit(1);
+    if (person && person.active && safeEqualHex(person.keyHash, keyHash)) entered = person;
   }
 
   if (!entered) {

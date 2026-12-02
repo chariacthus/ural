@@ -25,7 +25,13 @@ export async function searchesMade(): Promise<string[]> {
 /** The main navigation. On a phone it is behind the menu button. */
 export async function openSidebar(page: Page): Promise<Locator> {
   const nav = page.getByRole("navigation", { name: "Main" });
-  if (!(await nav.isVisible())) await page.getByRole("button", { name: "Menu", exact: true }).click();
+  // Only a phone hides the navigation behind the menu button. On a wide
+  // screen that button folds the sidebar away instead, so it must not be
+  // pressed just because the page has not finished appearing.
+  const phone = (page.viewportSize()?.width ?? 1280) < 768;
+  if (phone && !(await nav.isVisible())) {
+    await page.getByRole("button", { name: "Menu", exact: true }).click();
+  }
   await expect(nav).toBeVisible();
   return nav;
 }

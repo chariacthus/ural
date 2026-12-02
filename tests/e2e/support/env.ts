@@ -22,7 +22,11 @@ export const DATABASE_URL =
 /** At least 32 characters, as the server requires. */
 export const SESSION_PEPPER = "e2e-pepper-not-a-secret-0123456789abcdef";
 
+/** The key of the test's own admin person, put into the database by the tests. */
 export const OWNER_KEY = "e2e-owner-key-not-a-secret";
+
+/** The key everyone uses: OWNER_KEY in the server's settings. It gives every device a new space. */
+export const SITE_KEY = "e2e-site-key-not-a-secret";
 
 /** The environment of the server under test. Explicit values beat .env.local. */
 export const SERVER_ENV: Record<string, string> = {
@@ -32,7 +36,7 @@ export const SERVER_ENV: Record<string, string> = {
   // A local Postgres, whatever the URL looks like.
   DATABASE_DRIVER: "pg",
   SESSION_PEPPER,
-  OWNER_KEY,
+  OWNER_KEY: SITE_KEY,
   // The model and search services are local stand-ins (tests/mocks): no test
   // ever reaches the real ones.
   OPENROUTER_API_KEY: "e2e-openrouter-key-not-a-secret",

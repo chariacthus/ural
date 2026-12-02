@@ -3,7 +3,7 @@ import type { FullConfig } from "@playwright/test";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { closeDb, db, everythingStored, keyHash, people } from "./support/db";
-import { BASE_URL, FIRST_BOOT_ENV, OWNER_KEY } from "./support/env";
+import { BASE_URL, FIRST_BOOT_ENV, SITE_KEY } from "./support/env";
 
 /*
  * Runs once, after the server under test is up and before any test.
@@ -22,7 +22,7 @@ export type FirstBoot = {
   setupBefore: { status: number; contentType: string | null; text: string };
   /** Its status once the owner has entered. */
   setupAfter: number;
-  /** Status of the very first POST /api/enter, made with OWNER_KEY. */
+  /** Status of the very first POST /api/enter, made with the site's key. */
   status: number;
   people: { name: string; admin: boolean; active: boolean; keyIsHashed: boolean }[];
   ownerKeyReadable: boolean;
@@ -51,7 +51,7 @@ async function watchFirstBoot(): Promise<FirstBoot> {
       "x-real-ip": "10.255.255.1",
       "x-forwarded-for": "10.255.255.1",
     },
-    body: JSON.stringify({ key: OWNER_KEY }),
+    body: JSON.stringify({ key: SITE_KEY }),
   });
 
   // The setup check reuses a reading for two seconds.
@@ -66,9 +66,9 @@ async function watchFirstBoot(): Promise<FirstBoot> {
       name: person.name,
       admin: person.is_admin,
       active: person.active,
-      keyIsHashed: person.key_hash === keyHash(OWNER_KEY),
+      keyIsHashed: person.key_hash === keyHash(SITE_KEY),
     })),
-    ownerKeyReadable: (await everythingStored()).includes(OWNER_KEY),
+    ownerKeyReadable: (await everythingStored()).includes(SITE_KEY),
   };
 }
 
