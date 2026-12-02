@@ -2,6 +2,13 @@
 
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent } from "react";
 import { useRouter } from "next/navigation";
+import {
+  findAppParts,
+  findAppWordmark,
+  releaseAudio,
+  runIntro,
+  unlockAudio,
+} from "@/components/intro";
 import { UralMark } from "@/components/logo";
 
 /*
@@ -14,22 +21,26 @@ import { UralMark } from "@/components/logo";
 /** Length of a full lockout, used to scale the draining line. */
 const FULL_LOCK_SECONDS = 15 * 60;
 
-export type Entered = {
-  /** Play the intro (first entry for this person). */
-  intro: boolean;
-  sound: boolean;
-  /** Where the key field was on screen, so the intro can start from it. */
-  field: DOMRect | null;
-  /** How many characters were typed (the intro turns the dots into light). */
-  length: number;
-};
-
 type Props = {
   /** Seconds of lockout left when the page was rendered; 0 if not locked. */
   lockedForSeconds: number;
-  /** Called after a correct key. Defaults to showing the app. */
-  onEntered?: (entered: Entered) => void;
 };
+
+/**
+ * The rectangle the dots of the typed key take up on screen, for the intro
+ * to break them into light. The browser draws one bullet per character.
+ */
+function dotsRect(input: HTMLInputElement): DOMRect {
+  const box = input.getBoundingClientRect();
+  let width = box.width;
+  const context = document.createElement("canvas").getContext("2d");
+  if (context) {
+    context.font = getComputedStyle(input).font;
+    const typed = context.measureText("\u2022".repeat(input.value.length)).width;
+    if (typed > 0) width = Math.min(width, typed);
+  }
+  return new DOMRect(box.left, box.top, width, box.height);
+}
 
 /** False in the server-rendered page, true once this component is live in the browser. */
 function useIsLive(): boolean {
@@ -40,10 +51,11 @@ function useIsLive(): boolean {
   );
 }
 
-export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
+export function EntryScreen({ lockedForSeconds }: Props) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
-  const fieldRef = useRef<HTMLDivElement>(null);
+  // Made in the click that sends the key, so the intro's sound is allowed to play.
+  const audioRef = useRef<AudioContext | null>(null);
   const [busy, setBusy] = useState(false);
   const [wrong, setWrong] = useState(false);
   const [shake, setShake] = useState(false);
@@ -103,6 +115,9 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
     if (!key.trim()) return refuse();
 
     setBusy(true);
+    // Whether this person gets the intro is only known once the server has
+    // answered, and by then it is too late to ask the browser for sound.
+    audioRef.current ??= unlockAudio();
     let response: Response;
     try {
       response = await fetch("/api/enter", {
@@ -129,14 +144,33 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
       intro?: boolean;
       sound?: boolean;
     };
-    const entered: Entered = {
-      intro: result.intro === true,
-      sound: result.sound !== false,
-      field: fieldRef.current?.getBoundingClientRect() ?? null,
+    const audio = audioRef.current;
+    audioRef.current = null;
+    const input = inputRef.current;
+
+    if (result.intro !== true || !input) {
+      releaseAudio(audio);
+      router.refresh();
+      return;
+    }
+
+    // The first entry: the intro (PLAN.md section 7.3). It covers the screen,
+    // the app is put in underneath, and the intro ends inside it.
+    const sound = result.sound !== false;
+    if (!sound) releaseAudio(audio);
+    const field = dotsRect(input);
+    input.blur();
+    input.style.color = "transparent"; // the intro draws the dots from here on
+    const intro = runIntro({
+      field,
       length: key.length,
-    };
-    if (onEntered) onEntered(entered);
-    else router.refresh();
+      sound,
+      audio: sound ? audio : null,
+      onCovered: () => router.refresh(),
+      findTarget: findAppWordmark,
+      findParts: findAppParts,
+    });
+    void intro.finished.then(() => fetch("/api/intro-seen", { method: "POST" }).catch(() => {}));
   }
 
   return (
@@ -145,7 +179,6 @@ export function EntryScreen({ lockedForSeconds, onEntered }: Props) {
 
       <form onSubmit={submit} method="post" className="mt-10 w-[280px] max-w-full" noValidate>
         <div
-          ref={fieldRef}
           data-wrong={wrong || undefined}
           data-shake={shake || undefined}
           className="entry-field flex h-12 items-center rounded-full border border-line-strong bg-black pl-5 pr-1 transition-colors duration-300 focus-within:border-fg/70 data-[wrong]:border-danger"

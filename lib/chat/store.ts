@@ -130,6 +130,18 @@ export async function deleteChat(personId: string, chatId: string): Promise<bool
 }
 
 /**
+ * Removes every chat of a person for good, including chats they had already
+ * deleted one by one (those are only hidden). The messages go with them.
+ */
+export async function deleteAllChats(personId: string): Promise<number> {
+  const rows = await getDb()
+    .delete(chats)
+    .where(eq(chats.personId, personId))
+    .returning({ id: chats.id });
+  return rows.length;
+}
+
+/**
  * Chats whose title or message text contains the query (case-insensitive),
  * most recently updated first, at most 20. The query is matched literally:
  * `%` and `_` have no special meaning.

@@ -1,21 +1,23 @@
 import { Suspense } from "react";
-import Link from "next/link";
-import { SignedIn } from "@/components/app/signed-in";
+import { SettingsPanel } from "@/components/settings/settings-panel";
+import { getPerson } from "@/lib/auth/guards";
 
-/** Settings. More controls arrive with later milestones. */
+/** Settings (PLAN.md section 8.7). */
 export default function SettingsPage() {
   return (
     <Suspense fallback={null}>
-      <SignedIn>
-        <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
-          <h1 className="text-base font-semibold">Settings</h1>
-          <p className="mt-6">
-            <Link href="/settings/about" className="underline underline-offset-4">
-              About and privacy
-            </Link>
-          </p>
-        </main>
-      </SignedIn>
+      <Settings />
     </Suspense>
+  );
+}
+
+async function Settings() {
+  const person = await getPerson();
+  if (!person) return null;
+  return (
+    <main className="mx-auto w-full max-w-3xl flex-1 px-4 py-8">
+      <h1 className="text-base font-semibold">Settings</h1>
+      <SettingsPanel soundOn={person.soundOn} />
+    </main>
   );
 }
