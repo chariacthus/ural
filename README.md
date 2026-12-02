@@ -126,13 +126,21 @@ this repo or in chat. `.env.example` lists the names.
 | Name | What |
 |---|---|
 | `OPENROUTER_API_KEY` | The dedicated ural key, created with a $0 credit limit |
-| `TAVILY_API_KEY` | Tavily free key |
+| `TAVILY_API_KEY` | Tavily free key. Optional: without it everything works except searching the web |
 | `DATABASE_URL` | Set automatically by the Neon integration |
 | `SESSION_PEPPER` | 32+ random characters, used to hash session tokens and keys. Changing it later invalidates every key |
 | `OWNER_KEY` | The owner's first key; creates the admin person on first entry |
 
 Secret values cannot be downloaded again from Vercel, so local development
 uses its own values in `.env.local`.
+
+## First-time setup check
+
+The entry screen shows no words, so a site that is not set up yet only
+shakes when a key is typed. Until the first admin exists, the address
+`/api/setup` says in plain words what is missing (the database, a setting).
+It names settings and never shows a value. After the first successful entry
+it answers 404.
 
 ## Deploy
 

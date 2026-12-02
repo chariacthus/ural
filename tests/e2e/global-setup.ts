@@ -18,6 +18,10 @@ import { BASE_URL, FIRST_BOOT_ENV, OWNER_KEY } from "./support/env";
  */
 
 export type FirstBoot = {
+  /** GET /api/setup before anyone has entered: the first-time setup check. */
+  setupBefore: { status: number; contentType: string | null; text: string };
+  /** Its status once the owner has entered. */
+  setupAfter: number;
   /** Status of the very first POST /api/enter, made with OWNER_KEY. */
   status: number;
   people: { name: string; admin: boolean; active: boolean; keyIsHashed: boolean }[];
@@ -32,6 +36,13 @@ async function startFromNothing(): Promise<void> {
 }
 
 async function watchFirstBoot(): Promise<FirstBoot> {
+  const before = await fetch(`${BASE_URL}/api/setup`);
+  const setupBefore = {
+    status: before.status,
+    contentType: before.headers.get("content-type"),
+    text: await before.text(),
+  };
+
   const response = await fetch(`${BASE_URL}/api/enter`, {
     method: "POST",
     headers: {
@@ -43,7 +54,13 @@ async function watchFirstBoot(): Promise<FirstBoot> {
     body: JSON.stringify({ key: OWNER_KEY }),
   });
 
+  // The setup check reuses a reading for two seconds.
+  await new Promise((later) => setTimeout(later, 2_300));
+  const setupAfter = (await fetch(`${BASE_URL}/api/setup`)).status;
+
   return {
+    setupBefore,
+    setupAfter,
     status: response.status,
     people: (await people()).map((person) => ({
       name: person.name,

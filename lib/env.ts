@@ -23,8 +23,8 @@ export const env = {
   /** Used to hash keys, session lookups and IP addresses. */
   get SESSION_PEPPER(): string {
     const value = required("SESSION_PEPPER");
-    if (value.length < 32) {
-      throw new Error("SESSION_PEPPER must be at least 32 characters");
+    if (value.length < MIN_PEPPER_LENGTH) {
+      throw new Error(`SESSION_PEPPER must be at least ${MIN_PEPPER_LENGTH} characters`);
     }
     return value;
   },
@@ -42,3 +42,22 @@ export const env = {
     return required("TAVILY_API_KEY");
   },
 };
+
+export type SettingName =
+  | "DATABASE_URL"
+  | "SESSION_PEPPER"
+  | "OWNER_KEY"
+  | "OPENROUTER_API_KEY"
+  | "TAVILY_API_KEY";
+
+/** The shortest SESSION_PEPPER that is accepted. */
+export const MIN_PEPPER_LENGTH = 32;
+
+/**
+ * A setting's value, or undefined when it is not set. Unlike `env`, this
+ * never throws: it is for the setup check, which reports what is missing.
+ */
+export function peekSetting(name: SettingName): string | undefined {
+  return process.env[name] || undefined;
+}
+
