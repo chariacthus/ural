@@ -33,6 +33,8 @@ type AppState = {
   refreshChats: () => Promise<void>;
   /** Adds a chat, or updates it, and moves it to the top. */
   upsertChat: (chat: ChatSummary) => void;
+  /** Updates a chat where it stands (a rename is not activity). */
+  patchChat: (chat: ChatSummary) => void;
   removeChat: (id: string) => void;
 
   /** Today's free-model requests; null while unknown. */
@@ -99,6 +101,10 @@ export function AppProvider({ person, initialChats, children }: Props) {
     setChats((list) => [chat, ...list.filter((c) => c.id !== chat.id)]);
   }, []);
 
+  const patchChat = useCallback((chat: ChatSummary) => {
+    setChats((list) => list.map((c) => (c.id === chat.id ? chat : c)));
+  }, []);
+
   const removeChat = useCallback((id: string) => {
     setChats((list) => list.filter((c) => c.id !== id));
   }, []);
@@ -145,6 +151,7 @@ export function AppProvider({ person, initialChats, children }: Props) {
       chats,
       refreshChats,
       upsertChat,
+      patchChat,
       removeChat,
       usage,
       refreshUsage,
@@ -152,7 +159,7 @@ export function AppProvider({ person, initialChats, children }: Props) {
       newChatKey,
       startNewChat,
     }),
-    [person, chats, refreshChats, upsertChat, removeChat, usage, refreshUsage, newChatKey, startNewChat],
+    [person, chats, refreshChats, upsertChat, patchChat, removeChat, usage, refreshUsage, newChatKey, startNewChat],
   );
 
   return <AppContext.Provider value={value}>{children}</AppContext.Provider>;

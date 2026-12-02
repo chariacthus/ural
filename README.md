@@ -9,7 +9,7 @@ models only, through OpenRouter. The full spec is in [PLAN.md](PLAN.md).
 |---|---|
 | M0 project setup | done |
 | M1 entry, keys, sessions, admin | done |
-| M2 core chat | not started |
+| M2 core chat | done (tested against a local stand-in for OpenRouter; not yet against the real service) |
 | M3 ural's mind | not started |
 | M4 uploads and voice | not started |
 | M5 the intro | not started |

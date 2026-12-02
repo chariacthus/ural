@@ -127,3 +127,165 @@ body {
     animation: none;
   }
 }
+
+/*
+ * ural's answers: Markdown as quiet, readable text (PLAN.md section 6).
+ * Written as plain CSS because the HTML comes from the Markdown renderer.
+ */
+.answer {
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+
+.answer > * + * {
+  margin-top: 0.85em;
+}
+
+.answer h1,
+.answer h2,
+.answer h3,
+.answer h4 {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.answer h1 {
+  font-size: 18px;
+}
+
+.answer > :is(h1, h2, h3, h4):not(:first-child) {
+  margin-top: 1.5em;
+}
+
+.answer ul,
+.answer ol {
+  padding-left: 1.4em;
+}
+
+.answer ul {
+  list-style: disc;
+}
+
+.answer ol {
+  list-style: decimal;
+}
+
+.answer li + li,
+.answer li > :is(ul, ol),
+.answer li > p + p {
+  margin-top: 0.35em;
+}
+
+.answer a {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+
+.answer strong {
+  font-weight: 600;
+}
+
+.answer blockquote {
+  border-left: 2px solid var(--color-line-strong);
+  padding-left: 1em;
+  color: var(--color-muted);
+}
+
+.answer hr {
+  border-color: var(--color-line);
+}
+
+.answer :not(pre) > code {
+  border-radius: 6px;
+  background: var(--color-raised);
+  padding: 0.15em 0.4em;
+  font-family: var(--font-mono);
+  font-size: 0.9em;
+}
+
+.answer-code {
+  overflow: hidden;
+  border: 1px solid var(--color-line);
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--color-surface) 55%, var(--color-canvas));
+}
+
+.answer-code-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--color-line);
+  padding: 6px 14px;
+  color: var(--color-muted);
+  font-size: 12px;
+}
+
+.answer-code-head button:hover {
+  color: var(--color-fg);
+}
+
+.answer-code pre {
+  overflow-x: auto;
+  padding: 12px 14px;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.answer-table {
+  overflow-x: auto;
+}
+
+.answer-table table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 14px;
+}
+
+.answer-table :is(th, td) {
+  border: 1px solid var(--color-line-strong);
+  padding: 6px 10px;
+  text-align: left;
+  vertical-align: top;
+}
+
+.answer-table th {
+  background: var(--color-surface);
+  font-weight: 600;
+}
+
+/* The three dots while ural has not started answering yet. */
+@keyframes answer-pulse {
+  0%,
+  80%,
+  100% {
+    opacity: 0.25;
+  }
+  40% {
+    opacity: 1;
+  }
+}
+
+.answer-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 9999px;
+  background: var(--color-muted);
+  animation: answer-pulse 1.2s ease-in-out infinite;
+}
+
+.answer-dot:nth-child(2) {
+  animation-delay: 0.15s;
+}
+
+.answer-dot:nth-child(3) {
+  animation-delay: 0.3s;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .answer-dot {
+    animation: none;
+    opacity: 0.6;
+  }
+}

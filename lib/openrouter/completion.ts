@@ -5,7 +5,7 @@ import { assertFreeModels, FREE_ROUTER } from "./free";
 import { apiUrl, authorization } from "./http";
 import { readChatStream } from "./sse";
 import type { CompletionEvent, CompletionInput } from "./types";
-import { getDailyUsage } from "./usage";
+import { getDailyUsage, resetUsageCache } from "./usage";
 
 /**
  * How long OpenRouter may take to start answering. Generous, because free
@@ -37,14 +37,20 @@ type Opened = { kind: "open"; body: ReadableStream<Uint8Array> } | Exclude<Outco
 export async function* streamCompletion(input: CompletionInput): AsyncGenerator<CompletionEvent, void> {
   assertFreeModels(input.models);
 
-  let outcome = yield* attempt(input, input.models);
+  let outcome: Outcome;
+  try {
+    outcome = yield* attempt(input, input.models);
 
-  // The router chooses among all free models, so it can often still answer
-  // when the three that were asked for cannot. Not in private mode: it gives
-  // no say over which provider gets the conversation.
-  const routerUntried = !input.models.includes(FREE_ROUTER);
-  if (outcome.kind === "failed" && outcome.code === "busy" && routerUntried && !input.privateMode) {
-    outcome = yield* attempt(input, [FREE_ROUTER]);
+    // The router chooses among all free models, so it can often still answer
+    // when the three that were asked for cannot. Not in private mode: it gives
+    // no say over which provider gets the conversation.
+    const routerUntried = !input.models.includes(FREE_ROUTER);
+    if (outcome.kind === "failed" && outcome.code === "busy" && routerUntried && !input.privateMode) {
+      outcome = yield* attempt(input, [FREE_ROUTER]);
+    }
+  } finally {
+    // A request has gone out, so today's count has moved: read it afresh next time.
+    resetUsageCache();
   }
 
   if (outcome.kind === "done") {

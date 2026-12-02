@@ -47,7 +47,10 @@ export async function getDailyUsage(options?: { fresh?: boolean }): Promise<Usag
   return usage;
 }
 
-/** For tests: forget the cached reading. */
+/**
+ * Forgets the cached reading. Called after every request to a model, since
+ * that request has moved the counter; also used by tests.
+ */
 export function resetUsageCache(): void {
   cached = null;
 }
