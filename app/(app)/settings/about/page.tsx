@@ -33,16 +33,21 @@ function About() {
 
       <Section title="What is stored">
         <ul className="list-disc space-y-2 pl-5">
-          <li>Your name, as the owner entered it.</li>
           <li>
-            Your key, but only as a scrambled fingerprint (a hash). The key itself is not kept
-            and cannot be read back.
+            Nothing that says who you are. Everyone enters with the same key, and each device
+            gets a space of its own: your chats and memory are tied to this browser, not to a
+            name or an account.
           </li>
           <li>Your chats: the messages you type and ural&apos;s answers (not incognito chats).</li>
           <li>Your memory: the short facts ural keeps about you.</li>
           <li>When you were last active, and whether you have seen the intro.</li>
         </ul>
         <p className="mt-3">All of it is stored in a database in Frankfurt, Germany.</p>
+        <p className="mt-3">
+          Because your space belongs to this browser, it does not follow you to another device,
+          and clearing the browser&apos;s data cuts you off from it. A space that has not been
+          visited for 400 days is deleted, with everything in it.
+        </p>
       </Section>
 
       <Section title="What is not stored">

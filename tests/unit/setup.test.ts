@@ -2,14 +2,14 @@ import { beforeEach, describe, expect, test, vi } from "vitest";
 import { GET } from "@/app/api/setup/route";
 import { resetSetupCheck, setupReport } from "@/lib/setup";
 import { emptyDatabase } from "./helpers/db";
-import { addAdmin, addPerson } from "./helpers/people";
+import { addPerson } from "./helpers/people";
 import { apiRequest, noParams } from "./helpers/requests";
 import { TEST_PEPPER, testDatabaseUrl } from "./setup/test-env";
 
 /*
  * The first-time setup check (lib/setup.ts, GET /api/setup). It tells the
  * owner in plain words what is still missing, never shows a value, and stops
- * answering once an admin exists.
+ * answering once someone has entered.
  */
 
 vi.mock("next/server", async (importOriginal) => ({
@@ -124,13 +124,6 @@ describe("before the first entry", () => {
     expect(text).not.toContain("Everything needed is in place");
   });
 
-  test("people who are not admins do not switch it off", async () => {
-    everythingSet();
-    await addPerson();
-
-    expect(await report()).toContain("ural setup check");
-  });
-
   test("a reading is reused for a few seconds, so reloading cannot keep the database busy", async () => {
     everythingSet();
     const first = await report();
@@ -141,17 +134,17 @@ describe("before the first entry", () => {
   });
 });
 
-describe("once an admin exists", () => {
+describe("once someone has entered", () => {
   test("the check no longer answers", async () => {
     everythingSet();
-    await addAdmin();
+    await addPerson();
 
     expect(await setupReport()).toBeNull();
   });
 
   test("and it stays off, whatever happens to the settings afterwards", async () => {
     everythingSet();
-    await addAdmin();
+    await addPerson();
     expect(await setupReport()).toBeNull();
 
     vi.stubEnv("OWNER_KEY", "");
@@ -176,9 +169,9 @@ describe("GET /api/setup", () => {
     expect(await response.text()).toContain("ural setup check");
   });
 
-  test("is a 404 with nothing in it once an admin exists", async () => {
+  test("is a 404 with nothing in it once someone has entered", async () => {
     everythingSet();
-    await addAdmin();
+    await addPerson();
 
     const response = await get();
 

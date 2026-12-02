@@ -15,6 +15,20 @@
       "when": 1796200424417,
       "tag": "0001_wealthy_wallop",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1796217817448,
+      "tag": "0002_one_key_for_everyone",
+      "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1796217973863,
+      "tag": "0003_no_keys_of_their_own",
+      "breakpoints": true
     }
   ]
 }

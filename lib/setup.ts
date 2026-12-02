@@ -1,7 +1,6 @@
 import "server-only";
-import { eq } from "drizzle-orm";
 import { canonicalKey } from "@/lib/auth/keys";
-import { MIN_OWNER_KEY_LENGTH } from "@/lib/auth/owner";
+import { MIN_SITE_KEY_LENGTH } from "@/lib/auth/site-key";
 import { getDb } from "@/lib/db";
 import { people } from "@/lib/db/schema";
 import { MIN_PEPPER_LENGTH, peekSetting } from "@/lib/env";
@@ -14,8 +13,8 @@ import { MIN_PEPPER_LENGTH, peekSetting } from "@/lib/env";
  * This check says in plain words what is missing.
  *
  * It names settings and says whether they are there. It never shows a value,
- * a length, an address or an error message. And it only answers until the
- * first admin exists: from then on the site is in use, and the check is off.
+ * a length, an address or an error message. And it only answers until
+ * someone has entered: from then on the site is in use, and the check is off.
  */
 
 type Line = { state: "ok" | "MISSING" | "PROBLEM" | "optional"; text: string };
@@ -23,7 +22,7 @@ type Line = { state: "ok" | "MISSING" | "PROBLEM" | "optional"; text: string };
 /** How long one reading is reused, so that reloading the page cannot keep the database busy. */
 const REUSE_MS = 2_000;
 
-// Once an admin has been seen there is nothing left to check, ever.
+// Once someone has entered there is nothing left to check, ever.
 let off = false;
 let last: { at: number; report: string } | null = null;
 
@@ -38,12 +37,8 @@ type Database = "ready" | "in-use" | "not-connected" | "no-tables" | "no-answer"
 async function checkDatabase(): Promise<Database> {
   if (!peekSetting("DATABASE_URL")) return "not-connected";
   try {
-    const [admin] = await getDb()
-      .select({ id: people.id })
-      .from(people)
-      .where(eq(people.isAdmin, true))
-      .limit(1);
-    return admin ? "in-use" : "ready";
+    const [anyone] = await getDb().select({ id: people.id }).from(people).limit(1);
+    return anyone ? "in-use" : "ready";
   } catch (error) {
     // Postgres says 42P01 when a table does not exist. The driver's error
     // may be wrapped, so its cause is looked at too.
@@ -91,10 +86,10 @@ function settingLines(): Line[] {
     !ownerKey
       ? {
           state: "MISSING",
-          text: `OWNER_KEY: not set. This is the key you will type to get in: ${MIN_OWNER_KEY_LENGTH} or more characters.`,
+          text: `OWNER_KEY: not set. This is the key everyone types to get in: ${MIN_SITE_KEY_LENGTH} or more characters.`,
         }
-      : canonicalKey(ownerKey).length < MIN_OWNER_KEY_LENGTH
-        ? { state: "PROBLEM", text: `OWNER_KEY: too short. It needs ${MIN_OWNER_KEY_LENGTH} or more letters and digits.` }
+      : canonicalKey(ownerKey).length < MIN_SITE_KEY_LENGTH
+        ? { state: "PROBLEM", text: `OWNER_KEY: too short. It needs ${MIN_SITE_KEY_LENGTH} or more letters and digits.` }
         : { state: "ok", text: "OWNER_KEY: set." },
     peekSetting("OPENROUTER_API_KEY")
       ? { state: "ok", text: "OPENROUTER_API_KEY: set (whether OpenRouter accepts it shows in the first chat)." }
@@ -106,8 +101,8 @@ function settingLines(): Line[] {
 }
 
 /**
- * What is and is not set up, as plain text. Null once an admin exists: the
- * check has done its job and no longer answers.
+ * What is and is not set up, as plain text. Null once someone has entered:
+ * the check has done its job and no longer answers.
  */
 export async function setupReport(): Promise<string | null> {
   if (off) return null;
@@ -128,7 +123,7 @@ export async function setupReport(): Promise<string | null> {
     ...lines.map((line) => `${line.state.padEnd(8)} ${line.text}`),
     "",
     ready
-      ? "Everything needed is in place. Go to the start page and enter with your OWNER_KEY. After that first entry this check switches itself off."
+      ? "Everything needed is in place. Go to the start page and type your OWNER_KEY. After that first entry this check switches itself off."
       : "Settings are added in Vercel under Settings > Environment Variables. A change only counts after a redeploy: Deployments > the latest one > Redeploy. Then load this page again.",
     "",
   ].join("\n");

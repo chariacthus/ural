@@ -3,9 +3,10 @@ import { DATABASE_URL, FIRST_BOOT_ENV, OWNER_KEY, SERVER_ENV, SESSION_PEPPER } f
 import { expect, test } from "./support/fixtures";
 
 /*
- * PLAN.md 8.9: "On first boot, if no admin exists, create one from OWNER_KEY."
+ * The very first entry into a new site. There is one key for everyone
+ * (OWNER_KEY in the site's settings); typing it gives a device a space of
+ * its own, and nobody is an admin.
  *
- * The server does this once per process, so it cannot be repeated per test.
  * global-setup.ts makes the very first request to a fresh server with an
  * empty database and notes what happened; these tests judge the notes.
  */
@@ -16,18 +17,18 @@ function firstBoot(): FirstBoot {
   return JSON.parse(noted);
 }
 
-test.describe("first boot with an empty database (PLAN.md 8.9)", () => {
-  test("OWNER_KEY is accepted as a key", () => {
+test.describe("the first entry into an empty site", () => {
+  test("OWNER_KEY is accepted as the key", () => {
     expect(firstBoot().status).toBe(200);
   });
 
-  test("it created exactly one person: an admin who is on", () => {
+  test("it created exactly one space, for that device, and no admin", () => {
     expect(firstBoot().people).toHaveLength(1);
-    expect(firstBoot().people[0]).toMatchObject({ admin: true, active: true });
+    expect(firstBoot().people[0]).toMatchObject({ admin: false, active: true });
   });
 
-  test("the owner's key is stored as its HMAC only", () => {
-    expect(firstBoot().people[0].keyIsHashed).toBe(true);
+  test("the key is stored nowhere, not even as a hash", () => {
+    expect(firstBoot().people[0].keyIsHashed).toBe(false);
     expect(firstBoot().ownerKeyReadable).toBe(false);
   });
 });

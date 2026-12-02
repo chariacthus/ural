@@ -2,7 +2,7 @@ import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, test, vi } from "vitest";
 import { POST } from "@/app/api/enter/route";
 import { createPerson } from "@/lib/admin/people";
-import { hashIp } from "@/lib/auth/keys";
+import { hashIp, hashKey } from "@/lib/auth/keys";
 import { findPersonByToken } from "@/lib/auth/session";
 import { people, sessions } from "@/lib/db/schema";
 import { allAttemptRows, attemptRow, letTimePass, secondsFromNow } from "./helpers/attempts";
@@ -577,61 +577,133 @@ describe("a request that does not come from our own pages", () => {
   });
 });
 
-describe("first boot (PLAN.md 8.9: if no admin exists, create one from OWNER_KEY)", () => {
-  const OWNER_KEY = "the owner's own test key";
+describe("the key everyone uses (OWNER_KEY in the site's settings)", () => {
+  const SITE_KEY = "the one key for everyone";
 
-  /** The route as a server that has just started serves it. */
-  async function enterOnNewServer(key: string): Promise<Response> {
-    vi.resetModules();
-    const fresh = await import("@/app/api/enter/route");
+  /** Enters from a browser that holds no cookies: a device that has never been here. */
+  async function enterOnNewDevice(key: string): Promise<Response> {
     browser.cookies = new CookieJar();
-    return fresh.POST(apiRequest("/api/enter", { method: "POST", ip: IP, json: { key } }), noParams());
+    return POST(apiRequest("/api/enter", { method: "POST", ip: IP, json: { key } }), noParams());
   }
 
-  test("the owner enters an empty site with OWNER_KEY and is its admin", async () => {
-    vi.stubEnv("OWNER_KEY", OWNER_KEY);
+  const everyone = () => testDb().select().from(people);
 
-    const response = await enterOnNewServer(OWNER_KEY);
+  test("whoever types it gets in, sees the intro, and is nobody's admin", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+
+    const response = await enterOnNewDevice(SITE_KEY);
 
     expect(response.status).toBe(200);
     expect(await response.json()).toEqual({ intro: true });
     const token = browser.cookies!.writtenCookie("ural_session")!.value;
-    expect(await findPersonByToken(token)).toMatchObject({ isAdmin: true });
-    expect(await testDb().select().from(people)).toHaveLength(1);
+    expect(await findPersonByToken(token)).toMatchObject({ isAdmin: false, introSeenAt: null });
+    expect(await everyone()).toHaveLength(1);
   });
 
-  test("a wrong key on an empty site is still a wordless 401", async () => {
-    vi.stubEnv("OWNER_KEY", OWNER_KEY);
+  test("each device that enters with it gets a space of its own", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
 
-    await expectWordless(await enterOnNewServer("not the key"), 401);
+    await enterOnNewDevice(SITE_KEY);
+    const first = await findPersonByToken(browser.cookies!.writtenCookie("ural_session")!.value);
+    await enterOnNewDevice(SITE_KEY);
+    const second = await findPersonByToken(browser.cookies!.writtenCookie("ural_session")!.value);
+
+    expect(first?.id).toBeDefined();
+    expect(second?.id).toBeDefined();
+    expect(second?.id).not.toBe(first?.id);
+    expect(await everyone()).toHaveLength(2);
   });
 
-  test("without OWNER_KEY an empty site lets no one in and creates no one", async () => {
-    await expectWordless(await enterOnNewServer(OWNER_KEY), 401);
-    expect(await testDb().select().from(people)).toEqual([]);
+  test("the key itself is stored nowhere, not even as a hash", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+
+    await enterOnNewDevice(SITE_KEY);
+
+    const [visitor] = await everyone();
+    expect(visitor.keyHash).not.toBe(hashKey(SITE_KEY));
+    expect(visitor.keyHash.startsWith("shared:")).toBe(true);
+    expect(await isStoredAnywhere(SITE_KEY)).toBe(false);
   });
 
-  test("a key sent from a locked address is not looked at: even the first boot has to wait", async () => {
-    // No OWNER_KEY yet, so these five wrong keys create no one.
+  test("changing the key in the settings changes the key: the old one stops working at once", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+    expect((await enterOnNewDevice(SITE_KEY)).status).toBe(200);
+
+    vi.stubEnv("OWNER_KEY", "a brand new key for everyone");
+
+    await expectWordless(await enterOnNewDevice(SITE_KEY), 401);
+    expect((await enterOnNewDevice("a brand new key for everyone")).status).toBe(200);
+  });
+
+  test("a wrong key is still a wordless 401 and creates no one", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+
+    await expectWordless(await enterOnNewDevice("not the key"), 401);
+    expect(await everyone()).toEqual([]);
+  });
+
+  test("without OWNER_KEY the site lets no one in and creates no one", async () => {
+    await expectWordless(await enterOnNewDevice(SITE_KEY), 401);
+    expect(await everyone()).toEqual([]);
+  });
+
+  test("a key shorter than 12 characters is not accepted, even when it is typed correctly", async () => {
+    vi.stubEnv("OWNER_KEY", "uno");
+    vi.spyOn(console, "error").mockImplementation(() => {});
+
+    await expectWordless(await enterOnNewDevice("uno"), 401);
+    expect(await everyone()).toEqual([]);
+  });
+
+  test("a key sent from a locked address is not looked at, not even the right one", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
     await enterWrongKey(5);
-    vi.stubEnv("OWNER_KEY", OWNER_KEY);
 
-    // Looking at any key now would create the admin.
-    await expectWordless(await enterOnNewServer(OWNER_KEY), 429);
-    expect(await testDb().select().from(people)).toEqual([]);
+    await expectWordless(await enterOnNewDevice(SITE_KEY), 429);
+    expect(await everyone()).toEqual([]);
 
-    // Once the lock is over, the very same request does.
+    // Once the lock is over, the very same request gets in.
     await letTimePass(hashIp(IP), 15 * MINUTES + 1);
-    expect((await enterOnNewServer(OWNER_KEY)).status).toBe(200);
-    expect(await testDb().select().from(people)).toHaveLength(1);
+    expect((await enterOnNewDevice(SITE_KEY)).status).toBe(200);
   });
 
-  test("OWNER_KEY stops working as a key once another admin exists", async () => {
-    await addPerson({ name: "the admin", isAdmin: true, key: "the admin's current key" });
-    vi.stubEnv("OWNER_KEY", OWNER_KEY);
+  test("what no typed key can match: a visitor's placeholder is not a way in", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+    await enterOnNewDevice(SITE_KEY);
+    const [visitor] = await everyone();
 
-    await expectWordless(await enterOnNewServer(OWNER_KEY), 401);
-    expect((await enterOnNewServer("the admin's current key")).status).toBe(200);
+    await expectWordless(await enterOnNewDevice(visitor.keyHash), 401);
+    await expectWordless(await enterOnNewDevice(visitor.keyHash.replace("shared:", "")), 401);
+  });
+
+  test("someone who was given a key of their own can still use it, and keeps their space", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+    const ada = await addPerson();
+
+    expect((await enterOnNewDevice(ada.key)).status).toBe(200);
+
+    const token = browser.cookies!.writtenCookie("ural_session")!.value;
+    expect((await findPersonByToken(token))?.id).toBe(ada.id);
+    expect(await everyone()).toHaveLength(1);
+  });
+
+  test("a space nobody has visited for longer than a cookie lasts is deleted on the next entry", async () => {
+    vi.stubEnv("OWNER_KEY", SITE_KEY);
+    await enterOnNewDevice(SITE_KEY);
+    const [old] = await everyone();
+    await testDb()
+      .update(people)
+      .set({ lastSeenAt: new Date(Date.now() - 401 * 24 * 60 * 60 * 1000) })
+      .where(eq(people.id, old.id));
+    const ada = await addPerson({ createdAt: new Date(Date.now() - 900 * 24 * 60 * 60 * 1000) });
+
+    await enterOnNewDevice(SITE_KEY);
+
+    const ids = (await everyone()).map((person) => person.id);
+    expect(ids).not.toContain(old.id);
+    // A person with a key of their own is never tidied away.
+    expect(ids).toContain(ada.id);
+    expect(ids).toHaveLength(2);
   });
 });
 

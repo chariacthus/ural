@@ -75,8 +75,7 @@ npm run db:migrate
 npm run dev
 ```
 
-Open http://localhost:3000 and enter with your `OWNER_KEY`. The first entry
-creates the admin person; after that `OWNER_KEY` is no longer used.
+Open http://localhost:3000 and enter with your `OWNER_KEY`.
 
 Other commands:
 
@@ -129,7 +128,7 @@ this repo or in chat. `.env.example` lists the names.
 | `TAVILY_API_KEY` | Tavily free key. Optional: without it everything works except searching the web |
 | `DATABASE_URL` | Set automatically by the Neon integration |
 | `SESSION_PEPPER` | 32+ random characters, used to hash session tokens and keys. Changing it later invalidates every key |
-| `OWNER_KEY` | The owner's first key; creates the admin person on first entry |
+| `OWNER_KEY` | The key everyone types to get in: at least 12 characters. Change it here and redeploy to change the key |
 
 Secret values cannot be downloaded again from Vercel, so local development
 uses its own values in `.env.local`.
@@ -158,15 +157,20 @@ The site deploys from GitHub to Vercel (Hobby plan).
 
 ## How entry works
 
-- A person enters with a key. Only an HMAC of the key is stored.
-- Keys the admin creates are 28 random base32 characters shown in 7 groups of
-  4 (140 bits). They can be typed in any case, with or without the dashes.
-- A correct key sets the `ural_session` cookie for 400 days, and it is renewed
-  as the person keeps using the site, so they are never logged out. The
-  database stores only a SHA-256 of the cookie's token.
+- There is one key for everyone: `OWNER_KEY` in Vercel. Whoever types it gets
+  in. To change the key, change it in Vercel and redeploy. It must be at
+  least 12 characters. Nothing about it is stored in the database.
+- A key does not say who is typing, so each device that enters gets a space
+  of its own: its own chats and memory. Nobody sees anyone else's.
+- A correct key sets the `ural_session` cookie for 400 days, renewed as the
+  site is used, so a device is never logged out. The cookie is what brings a
+  device back to its space; the database stores only a SHA-256 of its token.
+  A space does not follow a person to another device, and one that has not
+  been visited for 400 days is deleted.
 - Five wrong keys within 15 minutes from one address lock entry for 15
   minutes. The address is stored only as an HMAC.
-- Turning a person off on the admin page (`/admin`) ends all their sessions.
+- Nobody is an admin. The admin page and its routes are still in the code
+  (a person can be made admin in the database) but nothing leads to them.
 
 ## What is and is not stored
 

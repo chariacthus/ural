@@ -3,7 +3,7 @@ import { setupReport } from "@/lib/setup";
 
 /**
  * GET /api/setup: the first-time setup check, as plain text. It names what
- * is missing and never shows a value. Once an admin exists it answers 404.
+ * is missing and never shows a value. Once someone has entered it answers 404.
  */
 export const GET = route({ access: "public" }, async () => {
   const report = await setupReport();
